@@ -1,0 +1,50 @@
+[project]
+name = "datasette-open-data-search"
+version = "0.1"
+description = "Search open data portals and import datasets into Datasette"
+readme = "README.md"
+authors = [{name = "Simon Willison"}]
+license = "Apache-2.0"
+classifiers=[
+    "Framework :: Datasette"
+]
+requires-python = ">=3.11"
+dependencies = [
+    "datasette>=1.0a49",
+    "datasette-import-from-url>=0.1a0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-asyncio"
+]
+
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+
+[project.urls]
+Homepage = "https://github.com/datasette/datasette-open-data-search"
+Changelog = "https://github.com/datasette/datasette-open-data-search/releases"
+Issues = "https://github.com/datasette/datasette-open-data-search/issues"
+CI = "https://github.com/datasette/datasette-open-data-search/actions"
+
+[project.entry-points.datasette]
+open_data_search = "datasette_open_data_search"
+
+[tool.pytest.ini_options]
+asyncio_mode = "strict"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.setuptools.package-data]
+datasette_open_data_search = ["static/*", "templates/*"]
+
+[tool.uv]
+# Pyodide installs WebAssembly wheels with micropip, outside uv's lockfile.
+environments = ["sys_platform != 'emscripten'"]
+
+# Use the checkout with #import-from-url support until that feature ships.
+[tool.uv.sources]
+datasette-import-from-url = {path = "../datasette-import-from-url", editable = true}

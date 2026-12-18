@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+
+{% block title %}Search open data · {{ database }}{% endblock %}
+{% block crumbs %}{{ crumbs.nav(request=request, database=database, table=table) }}{% endblock %}
+{% block extra_head %}
+    <link rel="stylesheet" href="{{ static('search.css', plugin='datasette_open_data_search') }}">
+    <script defer src="{{ static('search.js', plugin='datasette_open_data_search') }}"></script>
+{% endblock %}
+
+{% block content %}
+<main class="ods" data-destination="{{ destinations[database] }}" data-database="{{ database }}"{% if table is not none %} data-existing{% endif %}>
+    <div class="ods-heading">
+        <h1>Search open data</h1>
+        <div class="ods-destination">
+            {% if table is not none %}
+                Add rows to <a href="{{ destinations[database] }}">{{ database }} / {{ table }}</a>
+            {% elif destinations|length > 1 %}
+                <label>New table in
+                    <span class="select-wrapper">
+                        <select id="ods-database">
+                            {% for name, path in destinations.items() %}
+                                <option value="{{ name }}" data-path="{{ path }}"{% if database == name %} selected{% endif %}>{{ name }}</option>
+                            {% endfor %}
+                        </select>
+                    </span>
+                </label>
+            {% else %}
+                New table in <a href="{{ destinations[database] }}">{{ database }}</a>
+            {% endif %}
+        </div>
+    </div>
+    <form id="ods-search" role="search">
+        <div class="ods-portals" role="group" aria-label="Featured portals">
+            {% for domain, city in portals.items() %}
+                <button type="button" data-domain="{{ domain }}" aria-pressed="false">{{ city }}</button>
+            {% endfor %}
+        </div>
+        <div class="ods-recent" role="group" aria-label="Recent portals" hidden></div>
+        <div class="ods-fields">
+            <label>Search in
+                <span class="select-wrapper">
+                    <select id="ods-scope">
+                        <option value="portal">One portal</option>
+                        <option value="us">US catalog</option>
+                    </select>
+                </span>
+            </label>
+            <label>Portal URL
+                <input id="ods-portal" inputmode="url" required autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Paste a Socrata portal URL">
+            </label>
+            <label>Search datasets
+                <input id="ods-query" type="search" autocomplete="off" placeholder="All datasets" maxlength="250">
+            </label>
+            <button class="ods-submit" type="submit">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                Search
+            </button>
+        </div>
+        <p class="ods-note">Choose a city or paste a Socrata portal URL. Your browser searches the public catalog directly.</p>
+        <p class="ods-note" hidden>Choose a portal name in the results to search just that portal.</p>
+    </form>
+    <noscript>Enable JavaScript to search the Socrata catalog.</noscript>
+    <section aria-label="Datasets">
+        <div class="ods-results-heading">
+            <h2 id="ods-status" aria-live="polite" tabindex="-1"></h2>
+            <label class="ods-sort">Sort by
+                <span class="select-wrapper">
+                    <select id="ods-order">
+                        <option value="">Relevance (default)</option>
+                        <option value="updatedAt">Recently updated</option>
+                        <option value="createdAt">Newest first</option>
+                        <option value="createdAt ASC">Oldest first</option>
+                        <option value="name">Name (A–Z)</option>
+                        <option value="name DESC">Name (Z–A)</option>
+                        <option value="domain_category">Category</option>
+                        <option value="page_views_last_week">Most viewed last week</option>
+                        <option value="page_views_last_month">Most viewed last month</option>
+                        <option value="page_views_total">Most viewed all time</option>
+                    </select>
+                </span>
+            </label>
+        </div>
+        <ol id="ods-results"></ol>
+        <nav id="ods-pagination" aria-label="Search result pages" hidden>
+            <button type="button" id="ods-prev">Previous</button>
+            <span></span>
+            <button type="button" id="ods-next">Next</button>
+        </nav>
+    </section>
+    <template id="ods-result">
+        <li>
+            <div class="ods-info">
+                <h3><a class="ods-source" rel="noopener noreferrer"></a></h3>
+                <div class="ods-info-line">
+                    <button type="button" class="ods-domain" hidden></button>
+                    <p class="ods-meta"></p>
+                </div>
+                <p class="ods-description"></p>
+            </div>
+            <a class="ods-import">Import <span aria-hidden="true">→</span></a>
+        </li>
+    </template>
+</main>
+{% endblock %}
