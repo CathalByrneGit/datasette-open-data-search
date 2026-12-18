@@ -1,6 +1,6 @@
 [project]
 name = "datasette-open-data-search"
-version = "0.1"
+version = "0.1a0"
 description = "Search open data portals and import datasets into Datasette"
 readme = "README.md"
 authors = [{name = "Simon Willison"}]
