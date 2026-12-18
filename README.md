@@ -1,8 +1,29 @@
 # datasette-open-data-search
 
+[![PyPI](https://img.shields.io/pypi/v/datasette-open-data-search.svg)](https://pypi.org/project/datasette-open-data-search/)
+[![Changelog](https://img.shields.io/github/v/release/datasette/datasette-open-data-search?include_prereleases&label=changelog)](https://github.com/datasette/datasette-open-data-search/releases)
+[![Tests](https://github.com/datasette/datasette-open-data-search/actions/workflows/test.yml/badge.svg)](https://github.com/datasette/datasette-open-data-search/actions/workflows/test.yml)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/datasette/datasette-open-data-search/blob/main/LICENSE)
+
 Search public Socrata catalogs and open a prefilled [Import from URL](https://github.com/datasette/datasette-import-from-url) dialog in Datasette.
 
+## Installation
+
+Requires Python 3.11 or later and Datasette 1.0a49 or later.
+
+```bash
+datasette install datasette-open-data-search
+```
+
+This also installs [datasette-import-from-url](https://pypi.org/project/datasette-import-from-url/).
+
 ## Try it
+
+To try it locally, run this command and open the one-time sign-in link it prints.
+
+```bash
+datasette serve --create data.db --internal internal.db --root
+```
 
 Choose **Search open data** from the home page, a database page to create a new table, or a table page to import into that table. You can also visit `/-/open-data`.
 
@@ -22,7 +43,7 @@ Datasette fetches the [CSV export](https://dev.socrata.com/docs/queries/index.ht
 
 ## Development
 
-Requires Python 3.11 or later and Datasette 1.0a49 or later. The import dialog needs the `#import-from-url` feature, which is missing from `datasette-import-from-url` 0.1a0 on PyPI. For now, put the import plugin checkout with fragment support in `../datasette-import-from-url`. The local uv configuration uses that checkout.
+The local uv configuration uses a checkout of [datasette-import-from-url](https://github.com/datasette/datasette-import-from-url) in `../datasette-import-from-url`.
 
 ```bash
 uv run datasette serve --create data.db --internal internal.db --root
