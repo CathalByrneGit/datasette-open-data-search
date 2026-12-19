@@ -33,13 +33,10 @@
     <form id="ods-search" role="search">
         <div class="ods-portals" role="group" aria-label="Featured portals">
             {% for domain, city in portals.items() %}
-                <button type="button" data-domain="{{ domain }}" aria-pressed="false">{{ city }}</button>
+                <button type="button" data-domain="{{ domain }}" data-kind="Socrata" aria-pressed="false">{{ city }}</button>
             {% endfor %}
-        </div>
-        <div class="ods-portals ods-pxstat-portals" role="group" aria-label="Featured statistics portals">
-            <span>Statistics</span>
             {% for portal in pxstat_portals %}
-                <button type="button" data-domain="{{ portal.host }}" data-pxstat data-portal='{{ portal|tojson }}' aria-pressed="false">{{ portal.name }}</button>
+                <button type="button" data-domain="{{ portal.host }}" data-pxstat data-kind="PxStat" data-portal='{{ portal|tojson }}' aria-pressed="false">{{ portal.name }}</button>
             {% endfor %}
         </div>
         <div class="ods-recent" role="group" aria-label="Recent portals" hidden></div>

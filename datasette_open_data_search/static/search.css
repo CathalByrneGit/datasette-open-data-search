@@ -235,9 +235,33 @@
 }
 
 /* PxStat statistics portals */
-.ods-sort[hidden], .ods-regional .ods-pxstat-portals { display: none; }
-.ods-pxstat-portals { margin-top: .625rem; }
-.ods-pxstat-portals span { font-size: .875rem; font-weight: 600; color: var(--muted); margin-right: .25rem; }
+.ods-sort[hidden] { display: none; }
+
+/* Hovering or focusing a featured portal says whether it is Socrata or PxStat. */
+.ods-portals button[data-kind] { position: relative; }
+.ods-portals button[data-kind]::after {
+  content: attr(data-kind);
+  content: attr(data-kind) / "";
+  position: absolute;
+  top: calc(100% + .375rem);
+  left: 50%;
+  z-index: 2;
+  padding: .1875rem .5rem;
+  border-radius: .375rem;
+  background: #1e3550;
+  color: white;
+  font-size: .75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -.125rem);
+  transition: opacity .12s, transform .12s;
+}
+.ods-portals button[data-kind]:is(:hover, :focus-visible)::after {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
 .ods-pxstat-active #ods-search > .ods-note { display: none; }
 .ods-pxstat {
   display: grid;
