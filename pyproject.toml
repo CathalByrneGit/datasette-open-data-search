@@ -39,7 +39,7 @@ asyncio_mode = "strict"
 asyncio_default_fixture_loop_scope = "function"
 
 [tool.setuptools.package-data]
-datasette_open_data_search = ["static/*", "templates/*"]
+datasette_open_data_search = ["static/*", "templates/*", "pxstat/agent_guide.md"]
 
 [tool.uv]
 # Pyodide installs WebAssembly wheels with micropip, outside uv's lockfile.

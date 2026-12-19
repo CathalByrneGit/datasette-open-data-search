@@ -5,7 +5,7 @@
 [![Tests](https://github.com/datasette/datasette-open-data-search/actions/workflows/test.yml/badge.svg)](https://github.com/datasette/datasette-open-data-search/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/datasette/datasette-open-data-search/blob/main/LICENSE)
 
-Search public Socrata catalogs and open a prefilled [Import from URL](https://github.com/datasette/datasette-import-from-url) dialog in Datasette.
+Search public Socrata catalogs and [PxStat](https://github.com/CSOIreland/PxStat) statistics portals, and open a prefilled [Import from URL](https://github.com/datasette/datasette-import-from-url) dialog in Datasette.
 
 ## Installation
 
@@ -41,6 +41,48 @@ The browser sends search terms directly to Socrata’s US catalog using the [Dis
 
 Datasette fetches the [CSV export](https://dev.socrata.com/docs/queries/index.html) when you request a preview or start an import. The same permissions apply as for Import from URL.
 
+## PxStat statistics portals
+
+PxStat is the statistics publishing system of Ireland's Central Statistics Office and of NISRA in Northern Ireland. Two portals are built in, under **Statistics**:
+
+- **Ireland (CSO)**: [data.cso.ie](https://data.cso.ie/), about 13,000 tables under CC BY 4.0
+- **Northern Ireland (NISRA)**: [data.nisra.gov.uk](https://data.nisra.gov.uk/), about 1,300 tables under the Open Government Licence v3.0
+
+To use another PxStat portal, paste its website URL under **Portal URL**. If Socrata's catalog doesn't know the host, Datasette checks whether it is PxStat. It reads the portal's API address from the website's `js/env/app.env.js`, as PxStat's own client does, or checks that the host answers like a PxStat API. Found portals join **Recent portals**. Checking a new host makes the Datasette server contact it, so only actors with `import-from-url` permission on a database can add portals. Requests go through Import from URL's network checks.
+
+PxStat has no catalog search worth using, so Datasette downloads each portal's whole catalog the first time someone searches it (about 25 MB for the CSO, a few seconds) and keeps a copy with a full-text index in its internal database. Use `--internal internal.db` to keep it across restarts. Catalogs are refreshed in the background once a day. A slower PxStat API maps tables to topics. It loads in the background after the catalog, taking about five minutes for the CSO, and the **Topic** filter fills in as topics arrive.
+
+With a PxStat portal selected:
+
+- Search words are stemmed and matched against table codes, titles, dimension names and topics. Leave the search blank to browse.
+- Filter by **Topic** or **Frequency**, and sort by relevance, date, series length, code or title.
+- As results come into view, Datasette reads each table's metadata to show the exact number of rows an import will create.
+- **Import** opens the dialog with the full CSV export, a table name such as `hpm09_residential_property_price_index`, and the title, source link and licence as table metadata.
+- For CSO tables, **Friendly column names** renames columns such as `TLIST(M1)` and `C02803V03373` to `month_code` and `type_of_residential_property_code`. Other portals label their columns slightly differently, so their tables keep PxStat's column names.
+
+Searches are linkable: `/-/open-data?database=data&portal=data.cso.ie&q=rent&frequency=Q1&subject=Housing`.
+
+Configuration, all optional:
+
+```yaml
+plugins:
+  datasette-open-data-search:
+    pxstat:
+      language: en          # or "ga" for Irish titles and labels where a portal has them
+      max_age_hours: 24     # refresh cached catalogs after this long
+      prefetch: false       # true, or a list of hosts, to download catalogs at startup
+      custom_portals: true  # let users with import-from-url add PxStat portals by URL
+      hide: []              # built-in portals to remove, e.g. [data.nisra.gov.uk]
+      portals:              # more portals, or changes to the built-in ones
+      - site: https://data.example.org
+        name: Example Statistics
+        license: CC BY 4.0
+```
+
+### Datasette Agent
+
+With [datasette-agent](https://github.com/datasette/datasette-agent) installed, an agent gets four tools for PxStat portals: `pxstat_docs`, `search_pxstat`, `pxstat_table_details` and `show_pxstat_import_form`. The last opens the prefilled import dialog for you to review: the agent itself imports nothing.
+
 ## Development
 
 The local uv configuration uses a checkout of [datasette-import-from-url](https://github.com/datasette/datasette-import-from-url) in `../datasette-import-from-url`.
@@ -49,7 +91,7 @@ The local uv configuration uses a checkout of [datasette-import-from-url](https:
 uv run datasette serve --create data.db --internal internal.db --root
 ```
 
-Run the tests with `uv run pytest`. To include the browser tests, run the following commands.
+Run the tests with `uv run pytest`. Tests use fake PxStat APIs. To check the PxStat assumptions against the real CSO and NISRA portals, run `PXSTAT_LIVE=1 uv run pytest tests/pxstat/test_live.py`. To include the browser tests, run the following commands.
 
 ```bash
 uv run --with playwright playwright install chromium

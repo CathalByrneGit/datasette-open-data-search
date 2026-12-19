@@ -21,6 +21,9 @@
   const dates = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
   const fetchOptions = { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" };
   let pending;
+  const pxstat = window.OdsPxStat({
+    root, message, results, template, pager, prev, next, status, query, validDomain, search,
+  });
 
   // Only the hostname is sent to the catalog. Never fetch the pasted URL.
   function domainFor(value) {
@@ -125,7 +128,9 @@
     const url = "https://api.us.socrata.com/api/catalog/v1?" + params;
     const response = await fetch(url, { ...fetchOptions, signal });
     if (response.status === 404 && domain) {
-      throw new Error("No portal found for " + domain + " in the US catalog. Check the URL or choose a city above.");
+      const error = new Error("No Socrata or PxStat portal found for " + domain + ". Check the URL or choose a portal above.");
+      error.notFound = true;
+      throw error;
     }
     if (response.status === 429) throw new Error("Too many searches. Try again in a minute.");
     if (!response.ok) throw new Error("Catalog search failed (HTTP " + response.status + "). Try again.");
@@ -264,6 +269,14 @@
     }
     if (domain) portal.value = "https://" + domain;
     highlightPortal();
+    if (!region && pxstat.handles(domain)) {
+      const controller = new AbortController();
+      pending = controller;
+      if (save) remember(domain);
+      pxstat.search(domain, page, { restore, signal: controller.signal });
+      return;
+    }
+    pxstat.show(false);
     const term = query.value.trim();
     const order = sort.value;
     // Socrata ranks a blank search by popularity. Keep the implicit default
@@ -274,6 +287,9 @@
     if (!restore) {
       const url = new URL(location.href);
       url.searchParams.delete(region ? "portal" : "region");
+      // Filters that only apply to PxStat portals.
+      url.searchParams.delete("subject");
+      url.searchParams.delete("frequency");
       url.searchParams.set(region ? "region" : "portal", region || domain);
       if (term) url.searchParams.set("q", term);
       else url.searchParams.delete("q");
@@ -327,6 +343,22 @@
       next.onclick = () => changePage(page + 1);
     } catch (error) {
       if (controller !== pending) return;
+      // Socrata doesn't know this host. Datasette checks whether it is PxStat.
+      if (error.notFound && !controller.signal.aborted) {
+        try {
+          const found = await pxstat.detect(domain, controller.signal);
+          if (controller !== pending) return;
+          if (found) {
+            remember(domain);
+            search(page, { restore, save });
+            return;
+          }
+        } catch (detectError) {
+          if (controller !== pending) return;
+          message(detectError.message, true);
+          return;
+        }
+      }
       if (controller.signal.aborted) message("The catalog took too long to respond. Try again.", true);
       else if (error instanceof TypeError || error instanceof SyntaxError)
         message("Could not reach the Socrata catalog. Check your connection and try again.", true);
@@ -343,6 +375,7 @@
     query.value = params.get("q") || "";
     sort.value = params.get("order") || "";
     if (sort.selectedIndex < 0) sort.selectedIndex = 0;
+    pxstat.restore(params);
     const page = Number(params.get("page"));
     search(Number.isSafeInteger(page) && page > 0 ? page : 1, { restore: true });
   }
