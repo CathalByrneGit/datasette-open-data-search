@@ -50,7 +50,7 @@ PxStat is the statistics publishing system of Ireland's Central Statistics Offic
 
 As with Socrata, the browser searches PxStat directly. It uses PxStat's own search API, which needs keywords and returns at most 100 tables. PxStat ranks them loosely, so the page puts tables with more of your words in their titles first. **Sort by** reorders them by date, series length, code or title.
 
-As results come into view the browser reads each table's metadata for the exact number of rows an import will create. **Import** opens the dialog with the full CSV export, a table name such as `hpm09_residential_property_price_index`, and the title, source link and licence as table metadata. For CSO tables, **Friendly column names** renames columns such as `TLIST(M1)` and `C02803V03373` to `month_code` and `type_of_residential_property_code`. Other portals label their columns slightly differently, so their tables keep PxStat's column names.
+As results come into view the browser reads each table's metadata for the exact number of rows an import will create. **Import** opens the dialog with the full CSV export, a table name such as `hpm09_residential_property_price_index`, and the title, source link and licence as table metadata. Tables keep PxStat's own column names; you can rename columns in the import dialog.
 
 To use another PxStat portal, paste its API address, such as `ws.cso.ie`. Browsers can't read a PxStat website's settings to find its API. When Socrata's catalog doesn't know a pasted host, choose **Check for a PxStat API**: the browser contacts the host only then. Found portals join **Recent portals**.
 

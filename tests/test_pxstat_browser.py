@@ -116,11 +116,8 @@ async def test_search_featured_portal_in_browser(page):
     assert params["metadata.source"] == ["Central Statistics Office, Ireland (PxStat)"]
     assert params["metadata.source_url"] == ["https://data.cso.ie/table/HPM09"]
     assert params["metadata.license"] == ["CC BY 4.0"]
-    assert params["name.Statistic Label"] == ["statistic"]
-    assert params["name.TLIST(M1)"] == ["month_code"]
-    assert params["name.C02803V03373"] == ["type_of_residential_property_code"]
-    await page.uncheck("#ods-pxstat-names")
-    assert "name." not in await first.locator(".ods-import").get_attribute("href")
+    # Column names are left to the import dialog.
+    assert not [key for key in params if key.startswith("name.")]
     search_calls = [c for c in page.calls if c[0] == "ws.cso.ie" and c[1] != "metadata"]
     # A plain-text body avoids a CORS preflight.
     assert search_calls == [
@@ -138,10 +135,9 @@ async def test_sort_and_page_without_searching_again(page):
     assert len([c for c in page.calls if c[0] == "ws.cso.ie" and c[1] != "metadata"]) == 1
 
 
-async def test_nisra_has_no_friendly_names(page):
+async def test_nisra(page):
     await page.goto(SEARCH + "&portal=data.nisra.gov.uk&q=index")
     await expect(page.locator("#ods-status")).to_contain_text("Northern Ireland (NISRA)")
-    await expect(page.locator("#ods-pxstat-names")).to_be_hidden()
 
 
 async def test_pasted_api_address_found_to_be_pxstat(page):
@@ -171,7 +167,6 @@ async def test_pasted_api_address_found_to_be_pxstat(page):
 async def test_featured_api_address_means_that_portal(page):
     await page.goto(SEARCH + "&portal=ws.cso.ie&q=rent")
     await expect(page.locator("#ods-status")).to_contain_text("in Ireland (CSO)")
-    await expect(page.locator("#ods-pxstat-names")).to_be_visible()
 
 
 async def test_neither_socrata_nor_pxstat(page):

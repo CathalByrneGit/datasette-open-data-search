@@ -274,7 +274,6 @@
 }
 .ods-pxstat .select-wrapper { display: block; margin-top: .3rem; --filter-control-height: 2.75rem; }
 .ods-pxstat select { width: 100%; }
-.ods-pxstat label.ods-pxstat-names { display: inline-flex; align-items: center; gap: .375rem; padding-bottom: .75rem; }
 .ods-pxstat label[hidden] { display: none; }
 .ods-pxstat-note { grid-column: 1 / -1; font-weight: 400; }
 .ods-code {

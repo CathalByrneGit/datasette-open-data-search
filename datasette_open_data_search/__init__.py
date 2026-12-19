@@ -26,8 +26,6 @@ PXSTAT_PORTALS = [
         "license": "CC BY 4.0",
         "license_url": "https://creativecommons.org/licenses/by/4.0/",
         "language": "en",
-        # CSO CSV column names can be predicted from metadata.
-        "column_names": True,
     },
     {
         "host": "data.nisra.gov.uk",

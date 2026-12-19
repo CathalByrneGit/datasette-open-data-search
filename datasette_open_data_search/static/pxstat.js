@@ -4,14 +4,11 @@
 // Like Socrata's catalog, PxStat's APIs allow requests from any web page, so
 // the browser searches them directly with PxStat's own search: at most 100
 // tables, which the page ranks by how many of the words are in each title. As
-// results come into view it reads each table's metadata for its row count and,
-// for CSO tables, friendly column names. Datasette is only involved when you
-// preview or import a table.
+// results come into view it reads each table's metadata for its row count.
+// Datasette is only involved when you preview or import a table.
 window.OdsPxStat = (ctx) => {
   const { root, message, results, template, pager, prev, next, status } = ctx;
   const panel = root.querySelector(".ods-pxstat");
-  const names = document.getElementById("ods-pxstat-names");
-  const namesOption = names.closest("label");
   const note = panel.querySelector(".ods-pxstat-note");
   const sort = document.getElementById("ods-pxstat-order");
   const socrataSort = document.getElementById("ods-order").closest(".ods-sort");
@@ -116,10 +113,6 @@ window.OdsPxStat = (ctx) => {
     if (root.hasAttribute("data-existing")) params.delete("table_name");
     const info = details.get(item.portal + "/" + item.code);
     if (info?.expected_rows > 0) params.set("expected_rows", info.expected_rows);
-    // Friendly names are predicted from metadata for CSO tables only.
-    if (info?.suggested_names && names.checked) {
-      for (const [column, name] of Object.entries(info.suggested_names)) params.set("name." + column, name);
-    }
     return root.dataset.destination + "#import-from-url?" + params;
   }
 
@@ -151,34 +144,6 @@ window.OdsPxStat = (ctx) => {
 
   // Metadata gives the exact number of rows: one per combination of
   // dimension values.
-  function slug(text) {
-    return String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "column";
-  }
-
-  // CSO CSV exports have a code column named after each dimension's ID, then
-  // a label column named after its label (with " Label" for the statistic),
-  // then UNIT and VALUE. Other portals label columns slightly differently, so
-  // only CSO tables get friendly names.
-  function suggestedNames(dimensions) {
-    const names = {};
-    const used = new Set();
-    const add = (column, name) => {
-      if (column in names) return;
-      let candidate = name;
-      for (let n = 2; used.has(candidate); n++) candidate = name + "_" + n;
-      used.add(candidate);
-      names[column] = candidate;
-    };
-    for (const d of dimensions) {
-      const base = d.role === "metric" ? "statistic" : slug(d.label);
-      add(d.role === "metric" ? d.label + " Label" : d.label, base);
-      add(d.id, base + "_code");
-    }
-    add("UNIT", "unit");
-    add("VALUE", "value");
-    return names;
-  }
-
   async function metadata(item, signal) {
     const portal = portals.get(item.portal);
     const url = portal.api + "/public/api.restful/PxStat.Data.Cube_API.ReadMetadata/" +
@@ -191,16 +156,7 @@ window.OdsPxStat = (ctx) => {
     if (!ids.length || sizes.length !== ids.length || !sizes.every((n) => Number.isSafeInteger(n) && n >= 0)) {
       throw new Error("Unexpected metadata");
     }
-    const info = { expected_rows: sizes.reduce((a, b) => a * b, 1) };
-    if (portal.column_names) {
-      const metric = new Set(data.role?.metric || []);
-      info.suggested_names = suggestedNames(ids.map((id) => ({
-        id,
-        label: typeof data.dimension?.[id]?.label === "string" ? data.dimension[id].label : id,
-        role: metric.has(id) ? "metric" : "other",
-      })));
-    }
-    return info;
+    return { expected_rows: sizes.reduce((a, b) => a * b, 1) };
   }
 
   async function loadDetails(node, signal) {
@@ -367,7 +323,6 @@ window.OdsPxStat = (ctx) => {
   async function search(domain, page, { restore = false, signal }) {
     domain = aliases.get(domain) || domain;
     show(true);
-    namesOption.hidden = !portals.get(domain)?.column_names;
     note.textContent = "Searching " + label(domain) + "’s catalog with PxStat’s own search, which finds at most 100 tables.";
     const term = ctx.query.value.trim();
     const order = sort.value;
@@ -410,11 +365,6 @@ window.OdsPxStat = (ctx) => {
   }
 
   sort.onchange = () => ctx.search();
-  names.onchange = () => {
-    for (const node of results.children) {
-      if (node._item) node.querySelector(".ods-import").href = importHref(node._item);
-    }
-  };
 
   return { handles, offerCheck, search, show, restore };
 };
