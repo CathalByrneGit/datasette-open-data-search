@@ -43,7 +43,7 @@ Datasette fetches the [CSV export](https://dev.socrata.com/docs/queries/index.ht
 
 ## PxStat statistics portals
 
-PxStat is the statistics publishing system of Ireland's Central Statistics Office and of NISRA in Northern Ireland. Two portals are built in, under **Statistics**:
+PxStat is the statistics publishing system of Ireland's Central Statistics Office and of NISRA in Northern Ireland. Two portals are built in, alongside the city buttons. Hover over a portal button to see whether it is Socrata or PxStat:
 
 - **Ireland (CSO)**: [data.cso.ie](https://data.cso.ie/), about 13,000 tables under CC BY 4.0
 - **Northern Ireland (NISRA)**: [data.nisra.gov.uk](https://data.nisra.gov.uk/), about 1,300 tables under the Open Government Licence v3.0

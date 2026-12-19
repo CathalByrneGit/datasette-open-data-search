@@ -73,6 +73,7 @@
       open.type = "button";
       open.dataset.domain = domain;
       open.textContent = domain;
+      open.title = pxstat.handles(domain) ? "PxStat" : "Socrata";
       open.onclick = () => choosePortal(domain);
       const forget = document.createElement("button");
       forget.type = "button";
