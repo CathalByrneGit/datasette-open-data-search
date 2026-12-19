@@ -5,7 +5,7 @@
 [![Tests](https://github.com/datasette/datasette-open-data-search/actions/workflows/test.yml/badge.svg)](https://github.com/datasette/datasette-open-data-search/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/datasette/datasette-open-data-search/blob/main/LICENSE)
 
-Search public Socrata catalogs and open a prefilled [Import from URL](https://github.com/datasette/datasette-import-from-url) dialog in Datasette.
+Search public Socrata catalogs and [PxStat](https://github.com/CSOIreland/PxStat) statistics portals, and open a prefilled [Import from URL](https://github.com/datasette/datasette-import-from-url) dialog in Datasette.
 
 ## Installation
 
@@ -40,6 +40,21 @@ Searches are linkable. For example, `/-/open-data?database=data&portal=data.sf.g
 The browser sends search terms directly to Socrata’s US catalog using the [Discovery API](https://dev.socrata.com/docs/other/discovery). For a single portal, it also sends the hostname. As results come into view the browser asks the portal for each dataset's [row count](https://dev.socrata.com/docs/functions/count). When a positive count is available, the import link includes it as `expected_rows` so the dialog can show progress. You can also start an import without waiting for the count.
 
 Datasette fetches the [CSV export](https://dev.socrata.com/docs/queries/index.html) when you request a preview or start an import. The same permissions apply as for Import from URL.
+
+## PxStat statistics portals
+
+PxStat is the statistics publishing system of Ireland's Central Statistics Office and of NISRA in Northern Ireland. Two portals are built in, under **Statistics**:
+
+- **Ireland (CSO)**: [data.cso.ie](https://data.cso.ie/), about 13,000 tables under CC BY 4.0
+- **Northern Ireland (NISRA)**: [data.nisra.gov.uk](https://data.nisra.gov.uk/), about 1,300 tables under the Open Government Licence v3.0
+
+As with Socrata, the browser searches PxStat directly. It uses PxStat's own search API, which needs keywords and returns at most 100 tables. PxStat ranks them loosely, so the page puts tables with more of your words in their titles first. **Sort by** reorders them by date, series length, code or title.
+
+As results come into view the browser reads each table's metadata for the exact number of rows an import will create. **Import** opens the dialog with the full CSV export, a table name such as `hpm09_residential_property_price_index`, and the title, source link and licence as table metadata. For CSO tables, **Friendly column names** renames columns such as `TLIST(M1)` and `C02803V03373` to `month_code` and `type_of_residential_property_code`. Other portals label their columns slightly differently, so their tables keep PxStat's column names.
+
+To use another PxStat portal, paste its API address, such as `ws.cso.ie`. Browsers can't read a PxStat website's settings to find its API. When Socrata's catalog doesn't know a pasted host, choose **Check for a PxStat API**: the browser contacts the host only then. Found portals join **Recent portals**.
+
+Searches are linkable: `/-/open-data?database=data&portal=data.cso.ie&q=rent&order=updated`.
 
 ## Development
 

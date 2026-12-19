@@ -4,6 +4,7 @@
 {% block crumbs %}{{ crumbs.nav(request=request, database=database, table=table) }}{% endblock %}
 {% block extra_head %}
     <link rel="stylesheet" href="{{ static('search.css', plugin='datasette_open_data_search') }}">
+    <script defer src="{{ static('pxstat.js', plugin='datasette_open_data_search') }}"></script>
     <script defer src="{{ static('search.js', plugin='datasette_open_data_search') }}"></script>
 {% endblock %}
 
@@ -35,6 +36,12 @@
                 <button type="button" data-domain="{{ domain }}" aria-pressed="false">{{ city }}</button>
             {% endfor %}
         </div>
+        <div class="ods-portals ods-pxstat-portals" role="group" aria-label="Featured statistics portals">
+            <span>Statistics</span>
+            {% for portal in pxstat_portals %}
+                <button type="button" data-domain="{{ portal.host }}" data-pxstat data-portal='{{ portal|tojson }}' aria-pressed="false">{{ portal.name }}</button>
+            {% endfor %}
+        </div>
         <div class="ods-recent" role="group" aria-label="Recent portals" hidden></div>
         <div class="ods-fields">
             <label>Search in
@@ -46,7 +53,7 @@
                 </span>
             </label>
             <label>Portal URL
-                <input id="ods-portal" inputmode="url" required autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Paste a Socrata portal URL">
+                <input id="ods-portal" inputmode="url" required autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Paste a Socrata or PxStat portal URL">
             </label>
             <label>Search datasets
                 <input id="ods-query" type="search" autocomplete="off" placeholder="All datasets" maxlength="250">
@@ -56,13 +63,29 @@
                 Search
             </button>
         </div>
-        <p class="ods-note">Choose a city or paste a Socrata portal URL. Your browser searches the public catalog directly.</p>
+        <div class="ods-pxstat" hidden>
+            <label class="ods-pxstat-names"><input type="checkbox" id="ods-pxstat-names" checked> Friendly column names</label>
+            <p class="ods-note ods-pxstat-note"></p>
+        </div>
+        <p class="ods-note">Choose a city or statistics office, or paste a Socrata portal URL or PxStat API address. Your browser searches the public catalogs directly.</p>
         <p class="ods-note" hidden>Choose a portal name in the results to search just that portal.</p>
     </form>
     <noscript>Enable JavaScript to search the Socrata catalog.</noscript>
     <section aria-label="Datasets">
         <div class="ods-results-heading">
             <h2 id="ods-status" aria-live="polite" tabindex="-1"></h2>
+            <label class="ods-sort" hidden>Sort by
+                <span class="select-wrapper">
+                    <select id="ods-pxstat-order">
+                        <option value="relevance">Relevance</option>
+                        <option value="updated">Recently updated</option>
+                        <option value="oldest">Least recently updated</option>
+                        <option value="periods">Longest series</option>
+                        <option value="code">Code</option>
+                        <option value="title">Title (A–Z)</option>
+                    </select>
+                </span>
+            </label>
             <label class="ods-sort">Sort by
                 <span class="select-wrapper">
                     <select id="ods-order">

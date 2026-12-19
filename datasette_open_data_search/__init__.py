@@ -15,6 +15,32 @@ PORTALS = {
     "data.lacity.org": "Los Angeles",
 }
 
+# PxStat statistics portals. The browser searches their APIs directly.
+PXSTAT_PORTALS = [
+    {
+        "host": "data.cso.ie",
+        "name": "Ireland (CSO)",
+        "api": "https://ws.cso.ie",
+        "site": "https://data.cso.ie",
+        "source": "Central Statistics Office, Ireland",
+        "license": "CC BY 4.0",
+        "license_url": "https://creativecommons.org/licenses/by/4.0/",
+        "language": "en",
+        # CSO CSV column names can be predicted from metadata.
+        "column_names": True,
+    },
+    {
+        "host": "data.nisra.gov.uk",
+        "name": "Northern Ireland (NISRA)",
+        "api": "https://ws-data.nisra.gov.uk",
+        "site": "https://data.nisra.gov.uk",
+        "source": "Northern Ireland Statistics and Research Agency",
+        "license": "Open Government Licence v3.0",
+        "license_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+        "language": "en",
+    },
+]
+
 
 async def can_import(ds, actor, database, table=None):
     try:
@@ -100,6 +126,7 @@ async def search(datasette, request):
             "table": table,
             "destinations": destinations,
             "portals": PORTALS,
+            "pxstat_portals": PXSTAT_PORTALS,
         },
         request=request,
         view_name="open-data-search",
