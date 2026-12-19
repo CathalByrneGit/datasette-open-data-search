@@ -1,6 +1,11 @@
 // PxStat portals for open data search. search.js calls this for portals that
-// are PxStat rather than Socrata. Datasette downloads each PxStat catalog once
-// and searches it, so the browser talks only to Datasette here.
+// are PxStat rather than Socrata.
+//
+// The best search comes from Datasette's own copy of a portal's catalog, with
+// topics and frequencies. Downloading a catalog is a big request (about 25 MB
+// for the CSO), so Datasette asks first. Until someone agrees, or if they
+// decline, the browser uses PxStat's own search API directly: at most 100
+// tables, loosely ranked, and no filters.
 window.OdsPxStat = (ctx) => {
   const { root, message, results, template, pager, prev, next, status } = ctx;
   const api = root.dataset.pxstatApi;
@@ -14,12 +19,22 @@ window.OdsPxStat = (ctx) => {
   const socrataSort = document.getElementById("ods-order").closest(".ods-sort");
   const pxstatSort = sort.closest(".ods-sort");
   const storageKey = "datasette-open-data-search.pxstat";
+  const declinedKey = "datasette-open-data-search.pxstat-declined";
+  const consent = panel.querySelector(".ods-pxstat-consent");
+  const filters = [subject.closest("label"), frequency.closest("label")];
   const pageSize = 10;
   const dates = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
   const featured = new Map(
     [...root.querySelectorAll("button[data-pxstat]")].map((b) => [b.dataset.domain, b.textContent])
   );
   const details = new Map();
+  const searches = new Map();
+  // Portals someone agreed to download in this page.
+  const accepted = new Set();
+  // Portal descriptions: featured ones from the page, others from Datasette.
+  const portals = new Map(
+    [...root.querySelectorAll("button[data-pxstat]")].map((b) => [b.dataset.domain, JSON.parse(b.dataset.portal)])
+  );
   let current = null;
   let last = null;
   let subjectsFor = null;
@@ -37,6 +52,25 @@ window.OdsPxStat = (ctx) => {
   }
 
   const known = readKnown();
+  const declined = readSet(declinedKey);
+
+  function readSet(key) {
+    try {
+      const stored = JSON.parse(localStorage.getItem(key));
+      if (Array.isArray(stored)) return new Set(stored.filter(ctx.validDomain));
+    } catch {
+      // Storage can be disabled or contain invalid JSON.
+    }
+    return new Set();
+  }
+
+  function saveSet(key, set) {
+    try {
+      localStorage.setItem(key, JSON.stringify([...set].slice(-20)));
+    } catch {
+      // Still works for this page if storage is unavailable.
+    }
+  }
 
   function saveKnown() {
     try {
@@ -78,7 +112,7 @@ window.OdsPxStat = (ctx) => {
   // Datasette reads the API address from the portal's website.
   async function detect(domain, signal) {
     try {
-      await getJSON("/portal.json", new URLSearchParams({ portal: domain }), signal);
+      await portalStatus(domain, signal);
     } catch (error) {
       if (error.status === 404) return false;
       throw error;
@@ -86,6 +120,13 @@ window.OdsPxStat = (ctx) => {
     known.add(domain);
     saveKnown();
     return true;
+  }
+
+  // The portal's description, and whether Datasette has its catalog.
+  async function portalStatus(domain, signal) {
+    const data = await getJSON("/portal.json", new URLSearchParams({ portal: domain }), signal);
+    portals.set(domain, data.portal);
+    return data.status;
   }
 
   function clearFilters() {
@@ -210,6 +251,27 @@ window.OdsPxStat = (ctx) => {
     note.textContent = text;
   }
 
+  function writeUrl(params, restore) {
+    if (restore) return;
+    const url = new URL(location.href);
+    for (const name of ["region", "portal", "q", "subject", "frequency", "order", "page"]) url.searchParams.delete(name);
+    for (const [name, value] of params) url.searchParams.set(name, value);
+    if (url.href !== location.href) history.pushState(null, "", url);
+  }
+
+  function showPage(rows, total, page) {
+    const items = rows.map(resultItem);
+    results.append(...items);
+    const pages = Math.ceil(total / pageSize);
+    pager.hidden = pages < 2;
+    pager.querySelector("span").textContent = "Page " + page + " of " + pages.toLocaleString();
+    prev.disabled = page <= 1;
+    next.disabled = page >= pages;
+    prev.onclick = () => { ctx.search(page - 1); status.focus(); };
+    next.onclick = () => { ctx.search(page + 1); status.focus(); };
+    return items;
+  }
+
   async function search(domain, page, { restore = false, signal }) {
     show(true);
     if (current !== domain) {
@@ -219,6 +281,27 @@ window.OdsPxStat = (ctx) => {
       current = last = domain;
     }
     namesOption.hidden = domain !== "data.cso.ie";
+    message("Searching " + label(domain) + "…");
+    let portal;
+    try {
+      portal = await portalStatus(domain, signal);
+    } catch (error) {
+      if (signal.aborted) return;
+      message(error instanceof TypeError ? "Could not reach Datasette. Check your connection and try again." : error.message, true);
+      return;
+    }
+    if (signal.aborted) return;
+    const ready = portal.table_count > 0 || portal.refreshing;
+    if (ready || accepted.has(domain)) {
+      await catalogSearch(domain, page, { restore, signal, download: !ready });
+    } else {
+      await apiSearch(domain, page, { restore, signal });
+    }
+  }
+
+  async function catalogSearch(domain, page, { restore, signal, download }) {
+    consent.hidden = true;
+    for (const filter of filters) filter.hidden = false;
     const term = ctx.query.value.trim();
     const params = new URLSearchParams({ portal: domain });
     if (term) params.set("q", term);
@@ -226,16 +309,12 @@ window.OdsPxStat = (ctx) => {
     if (frequency.value) params.set("frequency", frequency.value);
     if (sort.value !== "relevance") params.set("order", sort.value);
     if (page > 1) params.set("page", page);
-    if (!restore) {
-      const url = new URL(location.href);
-      for (const name of ["region", "portal", "q", "subject", "frequency", "order", "page"]) url.searchParams.delete(name);
-      for (const [name, value] of params) url.searchParams.set(name, value);
-      if (url.href !== location.href) history.pushState(null, "", url);
-    }
+    writeUrl(params, restore);
     sort.options[0].textContent = term ? "Relevance" : "Relevance (recently updated)";
-    message("Searching " + label(domain) + "…");
-    // The first search of a portal downloads its whole catalog.
-    const slow = setTimeout(() => message("Downloading the " + label(domain) + " catalog. This takes a few seconds the first time…"), 2500);
+    if (download) {
+      message("Downloading the " + label(domain) + " catalog. This takes a few seconds…");
+      params.set("download", "1");
+    }
     params.set("limit", pageSize);
     try {
       const data = await getJSON("/search.json", params, signal);
@@ -249,23 +328,187 @@ window.OdsPxStat = (ctx) => {
       let text = plural(data.total, "table") + " in " + label(domain);
       if (data.match === "any") text += " matching any of your words";
       message(text);
-      const items = data.results.map(resultItem);
-      results.append(...items);
-      observeDetails(items, signal);
-      const pages = Math.ceil(data.total / pageSize);
-      pager.hidden = pages < 2;
-      pager.querySelector("span").textContent = "Page " + page + " of " + pages.toLocaleString();
-      prev.disabled = page <= 1;
-      next.disabled = page >= pages;
-      prev.onclick = () => { ctx.search(page - 1); status.focus(); };
-      next.onclick = () => { ctx.search(page + 1); status.focus(); };
+      observeDetails(showPage(data.results, data.total, page), signal);
     } catch (error) {
       if (signal.aborted) return;
-      message(error instanceof TypeError ? "Could not reach Datasette. Check your connection and try again." : error.message, true);
-    } finally {
-      clearTimeout(slow);
+      if (error instanceof TypeError) {
+        message("Could not reach Datasette. Check your connection and try again.", true);
+        return;
+      }
+      // Without a catalog, fall back to PxStat's own search.
+      accepted.delete(domain);
+      await apiSearch(domain, page, { restore: true, signal, problem: error.status === 409 ? null : error.message });
     }
   }
+
+  // PxStat's own search API, straight from the browser.
+  const fetchOptions = { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" };
+
+  function apiRow(item, portal, position) {
+    const code = item?.MtrCode;
+    if (typeof code !== "string" || !/^[A-Za-z0-9]{1,40}$/.test(code)) return null;
+    const title = typeof item.MtrTitle === "string" ? item.MtrTitle : code;
+    const periods = Array.isArray(item.period) ? item.period.filter((p) => typeof p === "string") : [];
+    const text = (value) => (typeof value === "string" ? value : null);
+    const pageUrl = portal.site ? portal.site + "/table/" + code : null;
+    const params = {
+      url: portal.api + "/public/api.restful/PxStat.Data.Cube_API.ReadDataset/" + code + "/CSV/1.0/" + (portal.language || "en"),
+      format: "csv",
+      "metadata.title": code + ": " + title,
+      "metadata.source": (portal.source || portal.name) + " (PxStat)",
+    };
+    if (pageUrl) params["metadata.source_url"] = pageUrl;
+    // Portals added by URL have no known license. Show their copyright holder.
+    const license = portal.license || text(item.CprValue);
+    if (license) params["metadata.license"] = license;
+    if (portal.license && portal.license_url) params["metadata.license_url"] = portal.license_url;
+    params.table_name = tableName(code, title);
+    return {
+      position,
+      portal: portal.host,
+      code,
+      title,
+      updated: text(item.RlsLiveDatetimeFrom)?.replace(/T(\d)(?=:)/, "T0$1") || null,
+      frequency: frequencyLabel(text(item.FrqCode)) || text(item.FrqValue),
+      first_period: periods[0] || null,
+      last_period: periods[periods.length - 1] || null,
+      period_count: periods.length,
+      dimensions: (Array.isArray(item.classification) ? item.classification : [])
+        .map((c) => text(c?.ClsValue)).filter(Boolean),
+      subject: text(item.SbjValue),
+      product: text(item.PrcValue),
+      page_url: pageUrl,
+      import: params,
+    };
+  }
+
+  // TLIST(M1) is "Monthly", as named in the frequency filter.
+  function frequencyLabel(code) {
+    const inner = /\((\w+)\)/.exec(code || "")?.[1];
+    return [...frequency.options].find((o) => o.value && o.value === inner)?.textContent;
+  }
+
+  function tableName(code, title) {
+    let name = code.toLowerCase();
+    for (const word of title.toLowerCase().replace(/[^a-z0-9]+/g, "_").split("_")) {
+      if (!word) continue;
+      if (name.length + 1 + word.length > 60) break;
+      name += "_" + word;
+    }
+    return name;
+  }
+
+  async function apiResults(domain, term, signal) {
+    const portal = portals.get(domain);
+    const key = domain + "\n" + term;
+    if (searches.has(key)) return searches.get(key);
+    const response = await fetch(portal.api + "/public/api.jsonrpc", {
+      ...fetchOptions,
+      signal,
+      method: "POST",
+      // A plain-text body needs no CORS preflight, which some PxStat servers
+      // (NISRA's) don't answer. PxStat reads the JSON-RPC body either way.
+      headers: { "Content-Type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        method: "PxStat.System.Navigation.Navigation_API.Search",
+        params: { LngIsoCode: portal.language || "en", Search: term },
+        id: 1,
+      }),
+    });
+    if (!response.ok) throw new Error(label(domain) + " search failed (HTTP " + response.status + "). Try again.");
+    const data = await response.json();
+    if (!Array.isArray(data?.result)) throw new Error("Unexpected response from " + label(domain) + ". Try again.");
+    const rows = data.result.map((item, i) => apiRow(item, portal, i)).filter(Boolean);
+    searches.set(key, rows);
+    return rows;
+  }
+
+  // PxStat ranks loosely, so tables whose titles have more of the words come first.
+  function ordered(rows, term, order) {
+    const words = (term.toLowerCase().match(/\w+/g) || []).filter((w) => w.length > 1);
+    const score = (row) => words.filter((w) => row.title.toLowerCase().includes(w)).length;
+    const by = {
+      relevance: (a, b) => score(b) - score(a) || a.position - b.position,
+      updated: (a, b) => (b.updated || "").localeCompare(a.updated || ""),
+      oldest: (a, b) => (a.updated || "").localeCompare(b.updated || ""),
+      periods: (a, b) => b.period_count - a.period_count,
+      code: (a, b) => a.code.localeCompare(b.code),
+      title: (a, b) => a.title.localeCompare(b.title),
+    };
+    return [...rows].sort(by[order] || by.relevance);
+  }
+
+  function showConsent(domain) {
+    const portal = portals.get(domain);
+    consent.hidden = declined.has(domain);
+    consent.querySelector("strong").textContent = "Search all of " + (portal?.name || domain) + "?";
+    const size = { "data.cso.ie": "about 25 MB", "data.nisra.gov.uk": "about 2 MB" }[domain] || "the whole catalog";
+    consent.querySelector(".ods-pxstat-size").textContent = size;
+    note.replaceChildren("Using " + label(domain) + "’s own search: at most 100 tables, with no topic or frequency filters.");
+    if (declined.has(domain)) {
+      const again = document.createElement("button");
+      again.type = "button";
+      again.className = "ods-pxstat-again";
+      again.textContent = "Download the full catalog";
+      again.onclick = () => accept(domain);
+      note.append(" ", again);
+    }
+  }
+
+  async function apiSearch(domain, page, { restore, signal, problem = null }) {
+    for (const filter of filters) filter.hidden = true;
+    showConsent(domain);
+    if (problem) note.prepend(problem + " ");
+    const term = ctx.query.value.trim();
+    const order = sort.value;
+    const params = new URLSearchParams({ portal: domain });
+    if (term) params.set("q", term);
+    if (order !== "relevance") params.set("order", order);
+    if (page > 1) params.set("page", page);
+    writeUrl(params, restore);
+    sort.options[0].textContent = "Relevance";
+    if (!term) {
+      message("Enter a search term. " + label(domain) + "’s own search needs keywords.");
+      return;
+    }
+    message("Searching " + label(domain) + "…");
+    try {
+      const rows = ordered(await apiResults(domain, term, signal), term, order);
+      if (signal.aborted) return;
+      if (!rows.length) {
+        message("No tables found in " + label(domain) + ". Try fewer or different words.");
+        return;
+      }
+      const start = (page - 1) * pageSize;
+      if (start >= rows.length) {
+        message("No more results.");
+        return;
+      }
+      message((rows.length >= 100 ? "100 or more tables" : plural(rows.length, "table")) + " in " + label(domain));
+      observeDetails(showPage(rows.slice(start, start + pageSize), rows.length, page), signal);
+    } catch (error) {
+      if (signal.aborted) return;
+      message(error instanceof TypeError || error instanceof SyntaxError
+        ? "Could not reach " + label(domain) + ". Check your connection and try again."
+        : error.message, true);
+    }
+  }
+
+  function accept(domain) {
+    accepted.add(domain);
+    declined.delete(domain);
+    saveSet(declinedKey, declined);
+    ctx.search();
+  }
+
+  consent.querySelector(".ods-pxstat-accept").onclick = () => accept(current);
+  consent.querySelector(".ods-pxstat-decline").onclick = () => {
+    declined.add(current);
+    saveSet(declinedKey, declined);
+    showConsent(current);
+    status.focus();
+  };
 
   // Restore the PxStat filters from the page URL.
   function restore(params) {

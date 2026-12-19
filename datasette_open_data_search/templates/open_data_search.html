@@ -40,7 +40,7 @@
             <div class="ods-portals ods-pxstat-portals" role="group" aria-label="Featured statistics portals">
                 <span>Statistics</span>
                 {% for portal in pxstat_portals %}
-                    <button type="button" data-domain="{{ portal.host }}" data-pxstat aria-pressed="false">{{ portal.name }}</button>
+                    <button type="button" data-domain="{{ portal.host }}" data-pxstat data-portal='{{ portal.to_json()|tojson }}' aria-pressed="false">{{ portal.name }}</button>
                 {% endfor %}
             </div>
         {% endif %}
@@ -66,6 +66,13 @@
             </button>
         </div>
         <div class="ods-pxstat" hidden>
+            <div class="ods-pxstat-consent" role="region" aria-label="Download catalog" hidden>
+                <p><strong></strong> PxStat’s own search finds at most 100 tables and ranks them loosely. Datasette can download the whole catalog (<span class="ods-pxstat-size"></span>, refreshed daily) to search every table, browse without keywords and filter by topic and frequency. Topics load in the background over a few minutes.</p>
+                <div>
+                    <button type="button" class="ods-pxstat-accept">Download the catalog</button>
+                    <button type="button" class="ods-pxstat-decline">No, use PxStat’s search</button>
+                </div>
+            </div>
             <label>Topic
                 <span class="select-wrapper">
                     <select id="ods-pxstat-subject">

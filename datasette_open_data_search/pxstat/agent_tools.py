@@ -81,6 +81,13 @@ def get_agent_tools():
                     },
                     "limit": {"type": "integer", "minimum": 1, "maximum": 25},
                     "offset": {"type": "integer", "minimum": 0},
+                    "download_catalog": {
+                        "type": "boolean",
+                        "description": (
+                            "Download the portal's whole catalog to Datasette for full search, "
+                            "browsing and topics. Only pass true after the user agrees."
+                        ),
+                    },
                 },
                 "additionalProperties": False,
             },
@@ -195,10 +202,17 @@ async def search_pxstat(
     order="relevance",
     limit=10,
     offset=0,
+    download_catalog=False,
 ):
     try:
         portals = await resolve_portals(datasette, actor, portal)
-        data = await get_catalogs(datasette).search(
+        catalogs = get_catalogs(datasette)
+        missing = [p for p in portals if not await catalogs.has_catalog(p)]
+        if missing and not download_catalog:
+            return await search_without_catalog(
+                catalogs, portals, missing, q, frequency, topic, updated_since, order, limit, offset
+            )
+        data = await catalogs.search(
             portals,
             q,
             frequency=frequency,
@@ -226,6 +240,54 @@ async def search_pxstat(
             break
         result["results"].append(entry)
     if not data["total"]:
+        result["message"] = "No tables found. Try fewer or different words."
+    return json.dumps(result, ensure_ascii=False)
+
+
+async def search_without_catalog(
+    catalogs, portals, missing, q, frequency, topic, updated_since, order, limit, offset
+):
+    """Search with PxStat's own search where Datasette has no catalog."""
+    if not (q or "").strip():
+        return problem(
+            "PxStat's own search needs keywords. To browse without keywords, ask the user "
+            "whether to download the catalog, then pass download_catalog: true."
+        )
+    rows = []
+    for portal in portals:
+        if portal in missing:
+            rows += await catalogs.api_search(portal, q)
+        else:
+            data = await catalogs.search([portal], q, limit=100)
+            rows += data["results"]
+    frequency_code = next((k for k, v in FREQUENCIES.items() if v == frequency), frequency)
+    if frequency:
+        rows = [r for r in rows if frequency_code in (r["frequency_code"], r["frequency"])]
+    if topic:
+        rows = [r for r in rows if topic in (r["theme"], r["subject"], r["product"])]
+    if updated_since:
+        rows = [r for r in rows if (r["updated"] or "") >= updated_since]
+    if order == "updated":
+        rows.sort(key=lambda r: r["updated"] or "", reverse=True)
+    limit = min(int(limit), 25)
+    offset = int(offset)
+    result = {
+        "ok": True,
+        "total": len(rows),
+        "offset": offset,
+        "results": [compact(r, len(portals) > 1) for r in rows[offset : offset + limit]],
+        "note": (
+            "Datasette has no copy of the catalog of "
+            + " or ".join(p.name for p in missing)
+            + ", so this used PxStat's own search: at most 100 tables per portal, loosely "
+            "ranked, with no topics. If the results look thin, ask the user whether to "
+            "download the catalog (about 25 MB for the CSO) and search again with "
+            "download_catalog: true."
+        ),
+    }
+    if len(portals) > 1:
+        result["portals"] = [p.host for p in portals]
+    if not rows:
         result["message"] = "No tables found. Try fewer or different words."
     return json.dumps(result, ensure_ascii=False)
 

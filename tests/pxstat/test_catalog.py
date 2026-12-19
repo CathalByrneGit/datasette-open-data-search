@@ -11,8 +11,15 @@ NISRA = "data.nisra.gov.uk"
 CSO_PORTAL = portals.BUILT_IN[0]
 
 
-async def search(ds, actor=None, status=200, **params):
+ANONYMOUS = object()
+
+
+async def search(ds, actor=ROOT, status=200, **params):
+    """Search, agreeing to download catalogs as the page does after consent."""
     params.setdefault("portal", CSO)
+    params.setdefault("download", "1")
+    if actor is ANONYMOUS:
+        actor = None
     response = await ds.client.get("/-/open-data/pxstat/search.json", params=params, actor=actor)
     assert response.status_code == status, response.text
     return response.json()
@@ -293,7 +300,9 @@ async def test_one_portal_failing_does_not_break_search(ds, pxstat, monkeypatch)
     assert codes(data) == ["RIA02"]
     assert data["failed"] == {NISRA: "Northern Ireland (NISRA) returned HTTP 500."}
     response = await ds.client.get(
-        "/-/open-data/pxstat/search.json", params={"portal": NISRA, "q": "rent"}
+        "/-/open-data/pxstat/search.json",
+        params={"portal": NISRA, "q": "rent", "download": "1"},
+        actor=ROOT,
     )
     assert response.status_code == 502
 
@@ -307,7 +316,7 @@ async def test_too_many_portals(ds):
 @pytest.mark.asyncio
 async def test_custom_portal_discovered_from_website(ds, pxstat):
     # Anonymous users cannot make the server contact new hosts.
-    data = await search(ds, portal="https://data.example.org/", status=400)
+    data = await search(ds, portal="https://data.example.org/", actor=ANONYMOUS, status=400)
     assert "permission to import from a URL" in data["error"]
     assert not [r for r in pxstat.requests if "example" in r[1]]
 
@@ -411,7 +420,9 @@ async def test_topics_failure_is_not_fatal(ds, pxstat):
 @pytest.mark.asyncio
 async def test_catalog_unavailable(ds, pxstat):
     pxstat.fail_collection = True
-    response = await ds.client.get("/-/open-data/pxstat/search.json", params={"q": "x", "portal": CSO})
+    response = await ds.client.get(
+        "/-/open-data/pxstat/search.json", params={"q": "x", "portal": CSO, "download": "1"}, actor=ROOT
+    )
     assert response.status_code == 502
     assert response.json() == {"ok": False, "error": "Ireland (CSO) returned HTTP 503."}
     # A later search retries.
@@ -472,7 +483,7 @@ async def test_language_config(tmp_path, pxstat):
 
     ds = Datasette(
         memory=True,
-        config={"plugins": {"datasette-open-data-search": {"pxstat": {"language": "ga", "max_age_hours": 1}}}},
+        config={"plugins": {"datasette-open-data-search": {"pxstat": {"language": "ga", "max_age_hours": 1, "prefetch": True}}}},
     )
     await ds.invoke_startup()
     data = await search(ds, q="price")
@@ -480,3 +491,43 @@ async def test_language_config(tmp_path, pxstat):
     assert pxstat.requests[0][2]["params"] == {"language": "ga"}
     assert catalogs(ds).max_age == 3600
     await wait_for_topics(ds)
+
+
+# Asking before downloading a catalog
+
+
+@pytest.mark.asyncio
+async def test_search_needs_consent_to_download(ds, pxstat):
+    response = await ds.client.get(
+        "/-/open-data/pxstat/search.json", params={"q": "price", "portal": CSO}, actor=ROOT
+    )
+    assert response.status_code == 409
+    assert response.json()["needs_download"] == [CSO]
+    assert pxstat.count("ReadCollection") == 0
+    # Anonymous users can't make Datasette download a catalog.
+    response = await ds.client.get(
+        "/-/open-data/pxstat/search.json", params={"q": "price", "portal": CSO, "download": "1"}
+    )
+    assert response.status_code == 403
+    assert pxstat.count("ReadCollection") == 0
+    # Once someone agreed, the catalog serves everyone.
+    await search(ds, q="price")
+    response = await ds.client.get(
+        "/-/open-data/pxstat/search.json", params={"q": "price", "portal": CSO}
+    )
+    assert response.status_code == 200
+    assert pxstat.count("ReadCollection") == 1
+
+
+@pytest.mark.asyncio
+async def test_portal_status_without_catalog(ds, pxstat):
+    response = await ds.client.get("/-/open-data/pxstat/portal.json", params={"portal": CSO})
+    data = response.json()
+    assert data["portal"]["api"] == "https://ws.cso.ie"
+    assert data["status"]["table_count"] == 0
+    subjects = await ds.client.get("/-/open-data/pxstat/subjects.json", params={"portal": CSO})
+    assert subjects.json()["themes"] == []
+    # Table details read metadata, never the catalog.
+    response = await ds.client.get("/-/open-data/pxstat/tables/HPM09.json", params={"portal": CSO})
+    assert response.json()["expected_rows"] == 12
+    assert pxstat.count("ReadCollection") == 0

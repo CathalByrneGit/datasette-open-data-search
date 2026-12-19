@@ -2,11 +2,23 @@ import json
 from urllib.parse import parse_qs
 
 import pytest
+import pytest_asyncio
 
 from conftest import ROOT
 
 agent_tools = pytest.importorskip("datasette_agent.tools")
 NAMES = {"pxstat_docs", "search_pxstat", "pxstat_table_details", "show_pxstat_import_form"}
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def downloaded(request, ds):
+    """Most tests run as if someone had agreed to download the featured catalogs."""
+    if request.node.get_closest_marker("no_catalog"):
+        return
+    from datasette_open_data_search.pxstat import get_catalogs
+
+    catalogs = get_catalogs(ds)
+    await catalogs.ensure_all(catalogs.featured())
 
 
 async def call(ds, name, arguments, *, actor=ROOT, interactive=False):
@@ -183,3 +195,35 @@ async def test_show_import_form_errors(ds, arguments, actor, error):
     result = await call(ds, "show_pxstat_import_form", arguments, actor=actor)
     assert not result["ok"]
     assert error in result["error"]
+
+
+# Without a downloaded catalog
+
+
+@pytest.mark.no_catalog
+@pytest.mark.asyncio
+async def test_search_without_catalog_uses_pxstat_search(ds, pxstat):
+    result = await call(ds, "search_pxstat", {"q": "price index", "portal": "data.cso.ie"})
+    assert result["ok"]
+    # Titles with more of the words come first.
+    assert result["results"][0]["code"] == "HPM09"
+    assert "download_catalog" in result["note"]
+    assert pxstat.count("ReadCollection") == 0
+    result = await call(ds, "search_pxstat", {"q": ""})
+    assert not result["ok"] and "needs keywords" in result["error"]
+    # Once the user agrees, the agent downloads the catalog.
+    result = await call(ds, "search_pxstat", {"q": "price index", "download_catalog": True})
+    assert result["ok"] and "note" not in result
+    assert pxstat.count("ReadCollection") == 1
+
+
+@pytest.mark.no_catalog
+@pytest.mark.asyncio
+async def test_details_and_import_without_catalog(ds, pxstat):
+    result = await call(ds, "pxstat_table_details", {"code": "MYE01T01"})
+    assert result["portal"] == "data.nisra.gov.uk" and result["expected_rows"] == 144
+    result = await call(ds, "show_pxstat_import_form", {"database": "data", "code": "HPM09"})
+    params = parse_qs(result["path"].split("#import-from-url?")[1])
+    assert params["expected_rows"] == ["12"]
+    assert pxstat.count("ReadCollection") == 0
+    assert pxstat.count("ReadCollection", "https://ws-data.nisra.gov.uk") == 0

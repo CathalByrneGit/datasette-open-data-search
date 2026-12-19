@@ -37,6 +37,15 @@ def get_catalogs(datasette):
     return catalogs
 
 
+async def can_import_somewhere(datasette, actor):
+    from .. import can_import
+
+    for database in datasette.databases:
+        if await can_import(datasette, actor, database):
+            return True
+    return False
+
+
 async def can_add_portals(datasette, actor):
     """Portals added by URL make the server fetch from new hosts.
 
@@ -141,6 +150,23 @@ async def search_json(datasette, request):
     catalogs = get_catalogs(datasette)
     try:
         portals = await resolve_portals(datasette, request.actor, args.getlist("portal"))
+        # Downloading a catalog is a big request to the portal and a lot of
+        # data to keep, so Datasette does it only once someone has agreed.
+        missing = [p for p in portals if not await catalogs.has_catalog(p)]
+        if missing:
+            if args.get("download") != "1":
+                return Response.json(
+                    {
+                        "ok": False,
+                        "needs_download": [p.host for p in missing],
+                        "error": "Datasette has not downloaded the catalog of "
+                        + " or ".join(p.name for p in missing)
+                        + ". Pass download=1 to download it.",
+                    },
+                    status=409,
+                )
+            if not await can_import_somewhere(datasette, request.actor):
+                return error("You need permission to import from a URL to download a catalog.", 403)
         data = await catalogs.search(
             portals,
             args.get("q", ""),

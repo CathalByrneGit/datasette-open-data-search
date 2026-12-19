@@ -44,7 +44,11 @@ class Portal:
             "host": self.host,
             "name": self.name,
             "site": self.site,
+            "api": self.api,
+            "source": self.source,
             "license": self.license,
+            "license_url": self.license_url,
+            "language": self.language,
             "featured": self.featured,
             "column_names": self.column_names,
         }

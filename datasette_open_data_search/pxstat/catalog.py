@@ -340,6 +340,38 @@ def format_row(row, portal):
     }
 
 
+def parse_search_item(item, portal):
+    """Turn a PxStat search API result into the shape of a catalog row."""
+    code = item["MtrCode"]
+    periods = [p for p in item.get("period") or [] if isinstance(p, str)]
+    frequency = item.get("FrqCode")
+    title = str(item.get("MtrTitle") or code)
+    return {
+        "portal": portal.host,
+        "portal_name": portal.name,
+        "code": code,
+        "title": title,
+        "updated": normalize_time(item.get("RlsLiveDatetimeFrom")),
+        "frequency": FREQUENCIES.get(frequency, item.get("FrqValue")),
+        "frequency_code": frequency,
+        "time_label": item.get("FrqValue"),
+        "first_period": periods[0] if periods else None,
+        "last_period": periods[-1] if periods else None,
+        "period_count": len(periods) or None,
+        "dimensions": [
+            c["ClsValue"] for c in item.get("classification") or []
+            if isinstance(c, dict) and isinstance(c.get("ClsValue"), str)
+        ],
+        "exceptional": bool(item.get("RlsExceptionalFlag")),
+        "theme": item.get("ThmValue"),
+        "subject": item.get("SbjValue"),
+        "product": item.get("PrcValue"),
+        "page_url": portal.page_url(code),
+        "csv_url": portal.csv_url(code),
+        "table_name": table_name(code, title),
+    }
+
+
 def import_params(table, portal, *, existing=False, expected_rows=None, copyright=None):
     """Build the #import-from-url parameters for a catalog or metadata entry."""
     params = {
@@ -622,6 +654,16 @@ class Catalogs:
         if time.time() - state["fetched_at"] > self.max_age:
             self.refresh_in_background(portal)
 
+    async def has_catalog(self, portal):
+        """Whether a portal's catalog is downloaded, or downloading now.
+
+        Datasette downloads a catalog only once someone agrees to it.
+        """
+        tasks = self.state_for(portal)
+        if tasks.refreshing and not tasks.refreshing.done():
+            return True
+        return bool(self._usable(await self.state(portal), portal))
+
     async def ensure_all(self, portals):
         """Ensure several catalogs. Returns the portals that failed, with errors."""
         results = await asyncio.gather(
@@ -638,7 +680,13 @@ class Catalogs:
         return failures
 
     async def subjects(self, portals):
-        """Themes and subjects with table counts, once topics have loaded."""
+        """Themes and subjects with table counts, once topics have loaded.
+
+        Only portals whose catalog has been downloaded have topics.
+        """
+        portals = [p for p in portals if await self.has_catalog(p)]
+        if not portals:
+            return []
         await self.ensure_all(portals)
         hosts = [p.host for p in portals]
         marks = ",".join("?" * len(hosts))
@@ -758,15 +806,62 @@ class Catalogs:
         return format_row(row, portal) if row else None
 
     async def find(self, portals, code):
-        """Find which of these portals' cached catalogs have a code."""
-        await self.ensure_all(portals)
-        hosts = {p.host: p for p in portals}
-        rows = (
-            await self.db.execute(
-                "select * from ods_pxstat_tables where code = ? collate nocase", [code]
-            )
-        ).rows
-        return [format_row(row, hosts[row["portal"]]) for row in rows if row["portal"] in hosts]
+        """Find which of these portals have a code.
+
+        Downloaded catalogs are searched. Other portals are asked for the
+        table's metadata, so finding a code never downloads a catalog.
+        """
+        ready = [p for p in portals if await self.has_catalog(p)]
+        found = []
+        if ready:
+            await self.ensure_all(ready)
+            hosts = {p.host: p for p in ready}
+            rows = (
+                await self.db.execute(
+                    "select * from ods_pxstat_tables where code = ? collate nocase", [code]
+                )
+            ).rows
+            found = [format_row(row, hosts[row["portal"]]) for row in rows if row["portal"] in hosts]
+        for portal in portals:
+            if portal in ready:
+                continue
+            try:
+                found.append(await self.details(portal, code))
+            except CatalogError:
+                pass
+        return found
+
+    async def api_search(self, portal, q, limit=100):
+        """Search with PxStat's own search API, without downloading the catalog.
+
+        It returns at most 100 tables and ranks them loosely, so tables whose
+        titles contain more of the words come first.
+        """
+        body = await jsonrpc(
+            portal,
+            "PxStat.System.Navigation.Navigation_API.Search",
+            {"LngIsoCode": portal.language, "Search": q},
+        )
+        try:
+            items = parse_json(body)["result"]
+        except (KeyError, TypeError):
+            items = None
+        if not isinstance(items, list):
+            raise CatalogError(f"Unexpected search response from {portal.name}.")
+        words = [w for w in re.findall(r"\w+", q.lower()) if len(w) > 1]
+        rows = []
+        for position, item in enumerate(items):
+            if not isinstance(item, dict) or not valid_code(item.get("MtrCode")):
+                continue
+            rows.append((position, parse_search_item(item, portal)))
+
+        def rank(entry):
+            position, row = entry
+            title = (row["title"] or "").lower()
+            return (-sum(w in title for w in words), position)
+
+        rows.sort(key=rank)
+        return [row for _, row in rows[:limit]]
 
     async def details(self, portal, code):
         """Fetch and cache a table's metadata, including the number of rows."""

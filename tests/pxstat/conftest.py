@@ -208,6 +208,36 @@ HPM09_COLUMNS = [
 ]
 
 
+def search_results(collection, term):
+    """PxStat's search API: tables whose titles contain any of the words."""
+    words = term.lower().split()
+    out = []
+    for entry in collection["result"]["link"]["item"]:
+        if not any(word in entry["label"].lower() for word in words):
+            continue
+        time_id = entry["role"]["time"][0]
+        category = entry["dimension"][time_id]["category"]
+        out.append(
+            {
+                "MtrCode": entry["extension"]["matrix"],
+                "MtrTitle": entry["label"],
+                "FrqCode": time_id,
+                "FrqValue": entry["dimension"][time_id]["label"],
+                "period": [category.get("label", {}).get(i, i) for i in category.get("index", [])],
+                "classification": [
+                    {"ClsCode": key, "ClsValue": dim["label"]}
+                    for key, dim in entry["dimension"].items()
+                    if key not in ("STATISTIC", time_id)
+                ],
+                "SbjValue": "Prices",
+                "PrcValue": "House Prices",
+                "RlsLiveDatetimeFrom": entry["updated"].rstrip("Z"),
+                "CprValue": entry["extension"]["copyright"]["name"],
+            }
+        )
+    return {"jsonrpc": "2.0", "result": out}
+
+
 class FakePxStat:
     def __init__(self):
         self.requests = []
@@ -242,6 +272,8 @@ class FakePxStat:
             if self.fail_collection:
                 return 503, b""
             return 200, json.dumps(data["collection"]).encode()
+        if name.endswith("Navigation_API.Search") and "Search" in payload["params"]:
+            return 200, json.dumps(search_results(data["collection"], payload["params"]["Search"])).encode()
         if self.fail_topics:
             raise net.FetchError("network down")
         if name.endswith("Navigation_API.Read"):
@@ -313,3 +345,7 @@ async def wait_for_topics(ds):
     for state in list(ds._ods_pxstat._states.values()):
         if state.enriching:
             await state.enriching
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "no_catalog: run without downloading the featured catalogs")

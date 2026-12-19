@@ -50,9 +50,18 @@ PxStat is the statistics publishing system of Ireland's Central Statistics Offic
 
 To use another PxStat portal, paste its website URL under **Portal URL**. If Socrata's catalog doesn't know the host, Datasette checks whether it is PxStat. It reads the portal's API address from the website's `js/env/app.env.js`, as PxStat's own client does, or checks that the host answers like a PxStat API. Found portals join **Recent portals**. Checking a new host makes the Datasette server contact it, so only actors with `import-from-url` permission on a database can add portals. Requests go through Import from URL's network checks.
 
-PxStat has no catalog search worth using, so Datasette downloads each portal's whole catalog the first time someone searches it (about 25 MB for the CSO, a few seconds) and keeps a copy with a full-text index in its internal database. Use `--internal internal.db` to keep it across restarts. Catalogs are refreshed in the background once a day. A slower PxStat API maps tables to topics. It loads in the background after the catalog, taking about five minutes for the CSO, and the **Topic** filter fills in as topics arrive.
+PxStat's own search returns at most 100 tables and ranks them loosely. For a better search, Datasette can download a portal's whole catalog (about 25 MB for the CSO, a few seconds) and keep a copy with a full-text index in its internal database. That is a big request to the portal, so the page asks first:
 
-With a PxStat portal selected:
+- Until someone agrees, the browser uses PxStat's own search API directly, as it does with Socrata's catalog. It ranks titles with more of your words first. You need to enter keywords, and there are no topic or frequency filters.
+- **Download the catalog** makes Datasette download it. From then on everyone using this Datasette searches its copy, with no further questions. Use `--internal internal.db` to keep it across restarts. Catalogs are refreshed in the background once a day.
+- **No, use PxStat's search** is remembered in this browser. **Download the full catalog** under the search box changes your mind.
+- If a download fails, the page falls back to PxStat's own search and says why.
+
+Downloading needs the same permission as Import from URL. An administrator can also download catalogs at startup with `prefetch`, which counts as agreeing for everyone.
+
+A slower PxStat API maps tables to topics. It loads in the background after the catalog, taking about five minutes for the CSO, and the **Topic** filter fills in as topics arrive. Until then, searches match only titles, codes and dimension names.
+
+With a PxStat portal selected and its catalog downloaded:
 
 - Search words are stemmed and matched against table codes, titles, dimension names and topics. Leave the search blank to browse.
 - Filter by **Topic** or **Frequency**, and sort by relevance, date, series length, code or title.
@@ -81,7 +90,7 @@ plugins:
 
 ### Datasette Agent
 
-With [datasette-agent](https://github.com/datasette/datasette-agent) installed, an agent gets four tools for PxStat portals: `pxstat_docs`, `search_pxstat`, `pxstat_table_details` and `show_pxstat_import_form`. The last opens the prefilled import dialog for you to review: the agent itself imports nothing.
+With [datasette-agent](https://github.com/datasette/datasette-agent) installed, an agent gets four tools for PxStat portals: `pxstat_docs`, `search_pxstat`, `pxstat_table_details` and `show_pxstat_import_form`. The last opens the prefilled import dialog for you to review: the agent itself imports nothing. Without a downloaded catalog, `search_pxstat` uses PxStat's own search and tells the agent to ask you before passing `download_catalog: true`.
 
 ## Development
 

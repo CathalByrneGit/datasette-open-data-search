@@ -1,21 +1,27 @@
 """The search page with PxStat portals, in a browser, against fake PxStat APIs."""
 
+import json
+import re
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import pytest_asyncio
 
 from conftest import ROOT, wait_for_topics
+from datasette_open_data_search.pxstat import get_catalogs
 
 playwright = pytest.importorskip("playwright.async_api")
 expect = playwright.expect
 SEARCH = "http://localhost/-/open-data?database=data"
 US = "api.us.socrata.com"
+CONSENT = ".ods-pxstat-consent"
+IN_CSO = re.compile(r"^\d+ tables? in Ireland \(CSO\)")
 
 
 @pytest_asyncio.fixture
-async def page(ds):
+async def page(ds, pxstat):
     socrata_calls = []
+    browser_api_calls = []
 
     async def dispatch(route):
         request = route.request
@@ -30,15 +36,25 @@ async def page(ds):
                 body=response.content,
             )
         if url.netloc == US:
-            # Socrata knows none of the hosts used here.
             domains = parse_qs(url.query).get("domains")
             # The page opens on San Francisco, upstream's default.
             if domains != ["data.sf.gov"]:
                 socrata_calls.append(domains)
+            # Socrata knows none of the other hosts used here.
             return await route.fulfill(
                 status=404, json={}, headers={"Access-Control-Allow-Origin": "*"}
             )
-        # The browser never contacts PxStat portals: Datasette does.
+        if request.method == "POST" and url.path == "/public/api.jsonrpc":
+            # Without a catalog, the browser uses PxStat's search API itself.
+            payload = json.loads(request.post_data)
+            browser_api_calls.append((url.netloc, payload["params"].get("Search")))
+            status, body = await pxstat("POST", request.url, payload)
+            return await route.fulfill(
+                status=status,
+                body=body,
+                content_type="application/json",
+                headers={"Access-Control-Allow-Origin": "*"},
+            )
         await route.abort()
 
     async with playwright.async_playwright() as p:
@@ -46,6 +62,7 @@ async def page(ds):
         page = await chromium.new_page()
         await page.route("**/*", dispatch)
         page.socrata_calls = socrata_calls
+        page.browser_api_calls = browser_api_calls
         try:
             yield page
         finally:
@@ -53,34 +70,87 @@ async def page(ds):
     await wait_for_topics(ds)
 
 
+async def download(ds, *hosts):
+    catalogs = get_catalogs(ds)
+    await catalogs.ensure_all([catalogs.known(h) for h in hosts])
+
+
 @pytest.mark.asyncio
-async def test_search_featured_pxstat_portal(page):
+async def test_asks_before_downloading_catalog(page, pxstat):
     await page.goto(SEARCH)
     await page.get_by_role("button", name="Ireland (CSO)").click()
-    await expect(page.locator("#ods-status")).to_contain_text("tables in Ireland (CSO)")
-    await expect(page.locator(".ods-pxstat")).to_be_visible()
-    assert "portal=data.cso.ie" in page.url
-    await page.fill("#ods-query", "property price")
+    await expect(page.locator(CONSENT)).to_be_visible()
+    await expect(page.locator(CONSENT)).to_contain_text("Search all of Ireland (CSO)?")
+    await expect(page.locator("#ods-status")).to_contain_text("needs keywords")
+    await page.fill("#ods-query", "price index")
     await page.press("#ods-query", "Enter")
+    # Meanwhile PxStat's own search, straight from the browser.
     first = page.locator("#ods-results li").first
     await expect(first.locator(".ods-code")).to_have_text("HPM09")
-    # Metadata adds the row count and, for the CSO, friendly column names.
+    await expect(page.locator("#ods-pxstat-subject")).to_be_hidden()
     await expect(first.locator(".ods-meta")).to_contain_text("12 rows")
     href = await first.locator(".ods-import").get_attribute("href")
     params = parse_qs(href.split("#import-from-url?")[1])
-    assert params["url"][0].endswith("/HPM09/CSV/1.0/en")
-    assert params["expected_rows"] == ["12"]
-    assert params["name.TLIST(M1)"] == ["month_code"]
+    assert params["url"][0] == (
+        "https://ws.cso.ie/public/api.restful/PxStat.Data.Cube_API.ReadDataset/HPM09/CSV/1.0/en"
+    )
+    assert params["table_name"] == ["hpm09_residential_property_price_index"]
     assert params["metadata.license"] == ["CC BY 4.0"]
-    await page.uncheck("#ods-pxstat-names")
-    href = await first.locator(".ods-import").get_attribute("href")
-    assert "name." not in href
-    # Featured PxStat portals never go to Socrata.
+    assert params["name.TLIST(M1)"] == ["month_code"]
+    assert page.browser_api_calls == [("ws.cso.ie", "price index")]
+    assert pxstat.count("ReadCollection") == 0
+    # Agreeing downloads the catalog and switches to Datasette's search.
+    await page.get_by_role("button", name="Download the catalog").click()
+    await expect(page.locator("#ods-status")).to_have_text(IN_CSO)
+    await expect(page.locator(CONSENT)).to_be_hidden()
+    await expect(page.locator("#ods-pxstat-subject")).to_be_visible()
+    assert pxstat.count("ReadCollection") == 1
+
+
+@pytest.mark.asyncio
+async def test_declining_keeps_pxstat_search(page, pxstat):
+    await page.goto(SEARCH + "&portal=data.cso.ie&q=price")
+    await expect(page.locator(CONSENT)).to_be_visible()
+    await page.get_by_role("button", name="No, use PxStat’s search").click()
+    await expect(page.locator(CONSENT)).to_be_hidden()
+    await expect(page.locator("#ods-results .ods-code").first).to_be_visible()
+    # The choice is remembered, with a way back.
+    await page.reload()
+    await expect(page.locator("#ods-results .ods-code").first).to_be_visible()
+    await expect(page.locator(CONSENT)).to_be_hidden()
+    again = page.get_by_role("button", name="Download the full catalog")
+    await expect(again).to_be_visible()
+    assert pxstat.count("ReadCollection") == 0
+    await again.click()
+    await expect(page.locator("#ods-status")).to_have_text(IN_CSO)
+    await expect(page.locator("#ods-pxstat-frequency")).to_be_visible()
+    assert pxstat.count("ReadCollection") == 1
+
+
+@pytest.mark.asyncio
+async def test_failed_download_falls_back(page, pxstat):
+    pxstat.fail_collection = True
+    await page.goto(SEARCH + "&portal=data.cso.ie&q=price")
+    await page.get_by_role("button", name="Download the catalog").click()
+    await expect(page.locator(".ods-pxstat-note")).to_contain_text("returned HTTP 503")
+    await expect(page.locator("#ods-results .ods-code").first).to_be_visible()
+    await expect(page.locator(CONSENT)).to_be_visible()
+
+
+@pytest.mark.asyncio
+async def test_downloaded_catalog_is_used_without_asking(page, ds):
+    await download(ds, "data.cso.ie")
+    await page.goto(SEARCH)
+    await page.get_by_role("button", name="Ireland (CSO)").click()
+    await expect(page.locator("#ods-status")).to_contain_text("tables in Ireland (CSO)")
+    await expect(page.locator(CONSENT)).to_be_hidden()
+    assert page.browser_api_calls == []
     assert page.socrata_calls == []
 
 
 @pytest.mark.asyncio
-async def test_filters_reset_when_portal_changes(page):
+async def test_filters_reset_when_portal_changes(page, ds):
+    await download(ds, "data.cso.ie", "data.nisra.gov.uk")
     await page.goto(SEARCH + "&portal=data.cso.ie&frequency=M1")
     await expect(page.locator("#ods-status")).to_contain_text("in Ireland (CSO)")
     await expect(page.locator("#ods-pxstat-frequency")).to_have_value("M1")
@@ -97,13 +167,16 @@ async def test_filters_reset_when_portal_changes(page):
 async def test_pasted_url_found_to_be_pxstat(page):
     await page.goto(SEARCH)
     await page.fill("#ods-portal", "https://data.example.org/")
-    await page.press("#ods-portal", "Enter")
-    await expect(page.locator("#ods-status")).to_contain_text("1 table in data.example.org")
+    await page.fill("#ods-query", "fish")
+    await page.press("#ods-query", "Enter")
     await expect(page.locator("#ods-results .ods-code")).to_have_text("EX01")
     assert page.socrata_calls == [["data.example.org"]]
+    assert page.browser_api_calls == [("ws.example.org", "fish")]
+    href = await page.locator(".ods-import").get_attribute("href")
+    assert parse_qs(href.split("#import-from-url?")[1])["metadata.license"] == ["Example Copyright"]
     await expect(page.locator(".ods-recent")).to_contain_text("data.example.org")
     # Next time the browser knows it is PxStat and skips Socrata.
-    await page.goto(SEARCH + "&portal=data.example.org")
+    await page.goto(SEARCH + "&portal=data.example.org&q=fish")
     await expect(page.locator("#ods-results .ods-code")).to_have_text("EX01")
     assert len(page.socrata_calls) == 1
 
