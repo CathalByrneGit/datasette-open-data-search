@@ -94,7 +94,7 @@ With [datasette-agent](https://github.com/datasette/datasette-agent) installed, 
 
 ## The UK's Office for National Statistics
 
-**United Kingdom (ONS)** searches the [Office for National Statistics](https://www.ons.gov.uk/), whose data is under the Open Government Licence v3.0. Pasting `ons.gov.uk` chooses it too. ONS has its own APIs, so hovering over its button shows **ONS**. **Show** switches between two kinds of data:
+**United Kingdom (ONS)** searches the [Office for National Statistics](https://www.ons.gov.uk/), whose data is under the Open Government Licence v3.0. Pasting `ons.gov.uk` chooses it too. ONS has its own APIs, so hovering over its button shows **ONS**. Unlike a PxStat catalog, ONS's table list is small (about 35 KB compressed), so Datasette keeps it without asking. **Show** switches between two kinds of data:
 
 - **Tables**: about 340 tables from [ONS's dataset API](https://developer.ons.gov.uk/), about 290 of them from Census 2021, each with a tidy CSV download. ONS's search doesn't cover them, so Datasette keeps the list in memory, refreshes it daily and searches it. **Topic** filters by ONS theme, with Census 2021 as its own topic, and **Frequency** by how often a table is released. Leave the search box empty to browse, newest first. As results come into view Datasette reads each table's latest version for its file size, the exact number of rows and the address of the CSV file itself, which ONS's download links redirect to.
 - **Time series**: single series such as `CHBF`, RPI: Housing, found with ONS's own search. It needs keywords and returns at most 100. Each series imports from its JSON as one row per month, or per quarter or year if it has no months, with the date, a numeric value and the year, month and quarter.
