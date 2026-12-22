@@ -192,22 +192,9 @@ window.OdsPxStat = (ctx) => {
   function writeUrl(params, restore) {
     if (restore) return;
     const url = new URL(location.href);
-    for (const name of ["region", "portal", "q", "subject", "frequency", "order", "page"]) url.searchParams.delete(name);
+    for (const name of ["region", "portal", "q", "subject", "frequency", "type", "order", "page"]) url.searchParams.delete(name);
     for (const [name, value] of params) url.searchParams.set(name, value);
     if (url.href !== location.href) history.pushState(null, "", url);
-  }
-
-  function showPage(rows, total, page) {
-    const items = rows.map(resultItem);
-    results.append(...items);
-    const pages = Math.ceil(total / pageSize);
-    pager.hidden = pages < 2;
-    pager.querySelector("span").textContent = "Page " + page + " of " + pages.toLocaleString();
-    prev.disabled = page <= 1;
-    next.disabled = page >= pages;
-    prev.onclick = () => { ctx.search(page - 1); status.focus(); };
-    next.onclick = () => { ctx.search(page + 1); status.focus(); };
-    return items;
   }
 
   function showPage(rows, total, page) {

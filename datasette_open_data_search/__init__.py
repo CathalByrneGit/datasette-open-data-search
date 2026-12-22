@@ -39,6 +39,18 @@ PXSTAT_PORTALS = [
     },
 ]
 
+# The UK Office for National Statistics. The browser searches its APIs directly.
+ONS_PORTAL = {
+    "host": "www.ons.gov.uk",
+    "aliases": ["ons.gov.uk", "api.beta.ons.gov.uk"],
+    "name": "United Kingdom (ONS)",
+    "api": "https://api.beta.ons.gov.uk",
+    "site": "https://www.ons.gov.uk",
+    "source": "Office for National Statistics",
+    "license": "Open Government Licence v3.0",
+    "license_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+}
+
 
 async def can_import(ds, actor, database, table=None):
     try:
@@ -125,6 +137,7 @@ async def search(datasette, request):
             "destinations": destinations,
             "portals": PORTALS,
             "pxstat_portals": PXSTAT_PORTALS,
+            "ons_portal": ONS_PORTAL,
         },
         request=request,
         view_name="open-data-search",

@@ -24,6 +24,10 @@
   const pxstat = window.OdsPxStat({
     root, message, results, template, pager, prev, next, status, query, validDomain, search,
   });
+  const ons = window.OdsOns({
+    root, message, results, template, pager, prev, next, status, query, search,
+    show: (on) => pxstat.show(on),
+  });
 
   // Only the hostname is sent to the catalog. Never fetch the pasted URL.
   function domainFor(value) {
@@ -73,7 +77,7 @@
       open.type = "button";
       open.dataset.domain = domain;
       open.textContent = domain;
-      open.title = pxstat.handles(domain) ? "PxStat" : "Socrata";
+      open.title = ons.handles(domain) ? "ONS" : pxstat.handles(domain) ? "PxStat" : "Socrata";
       open.onclick = () => choosePortal(domain);
       const forget = document.createElement("button");
       forget.type = "button";
@@ -257,7 +261,7 @@
     pager.hidden = true;
     results.replaceChildren();
     const region = scope.value === "portal" ? null : scope.value;
-    const domain = region ? null : domainFor(portal.value);
+    const domain = region ? null : ons.canonical(domainFor(portal.value));
     form.classList.toggle("ods-regional", !!region);
     portal.disabled = portal.closest("label").hidden = !!region;
     featured.hidden = portalNote.hidden = !!region;
@@ -270,6 +274,13 @@
     }
     if (domain) portal.value = "https://" + domain;
     highlightPortal();
+    if (!region && ons.handles(domain)) {
+      const controller = new AbortController();
+      pending = controller;
+      ons.search(domain, page, { restore, signal: controller.signal });
+      return;
+    }
+    ons.show(false);
     if (!region && pxstat.handles(domain)) {
       const controller = new AbortController();
       pending = controller;
@@ -293,6 +304,7 @@
       else url.searchParams.delete("q");
       if (order) url.searchParams.set("order", order);
       else url.searchParams.delete("order");
+      url.searchParams.delete("type");
       if (page > 1) url.searchParams.set("page", page);
       else url.searchParams.delete("page");
       if (url.href !== location.href) history.pushState(null, "", url);
@@ -368,6 +380,7 @@
     sort.value = params.get("order") || "";
     if (sort.selectedIndex < 0) sort.selectedIndex = 0;
     pxstat.restore(params);
+    ons.restore(params);
     const page = Number(params.get("page"));
     search(Number.isSafeInteger(page) && page > 0 ? page : 1, { restore: true });
   }

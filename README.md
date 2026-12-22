@@ -5,7 +5,7 @@
 [![Tests](https://github.com/datasette/datasette-open-data-search/actions/workflows/test.yml/badge.svg)](https://github.com/datasette/datasette-open-data-search/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/datasette/datasette-open-data-search/blob/main/LICENSE)
 
-Search public Socrata catalogs and [PxStat](https://github.com/CSOIreland/PxStat) statistics portals, and open a prefilled [Import from URL](https://github.com/datasette/datasette-import-from-url) dialog in Datasette.
+Search public Socrata catalogs, [PxStat](https://github.com/CSOIreland/PxStat) statistics portals and the UK's Office for National Statistics, and open a prefilled [Import from URL](https://github.com/datasette/datasette-import-from-url) dialog in Datasette.
 
 ## Installation
 
@@ -55,6 +55,18 @@ As results come into view the browser reads each table's metadata for the exact 
 To use another PxStat portal, paste its API address, such as `ws.cso.ie`. Browsers can't read a PxStat website's settings to find its API. When Socrata's catalog doesn't know a pasted host, choose **Check for a PxStat API**: the browser contacts the host only then. Found portals join **Recent portals**.
 
 Searches are linkable: `/-/open-data?database=data&portal=data.cso.ie&q=rent&order=updated`.
+
+## The UK's Office for National Statistics
+
+**United Kingdom (ONS)** searches the [Office for National Statistics](https://www.ons.gov.uk/), whose data is under the Open Government Licence v3.0. Pasting `ons.gov.uk` chooses it too. ONS has its own APIs, so hovering over its button shows **ONS**. **Show** switches between two kinds of data:
+
+- **Tables**: about 340 tables from [ONS's dataset API](https://developer.ons.gov.uk/), about 290 of them from Census 2021, each with a tidy CSV download. The list is small, so the browser fetches it once and searches it in the page. Leave the search box empty to browse them, newest first. As results come into view the browser reads each table's latest version for its file size and the exact number of rows.
+- **Time series**: single series such as `CHBF`, RPI: Housing, found with ONS's own search. It needs keywords and returns at most 100. Each series imports from its JSON as one row per month, or per quarter or year if it has no months, with the date, a numeric value and the year, month and quarter.
+
+Searches are linkable: `/-/open-data?database=data&portal=www.ons.gov.uk&type=series&q=rpi+housing`.
+
+> [!IMPORTANT]
+> ONS refuses downloads that carry no `User-Agent` header, and Import from URL 0.1a1 sends none, so ONS imports fail with HTTP 403. Search works; importing needs a version of Import from URL that sends a User-Agent.
 
 ## Development
 

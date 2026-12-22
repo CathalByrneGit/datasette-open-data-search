@@ -5,6 +5,7 @@
 {% block extra_head %}
     <link rel="stylesheet" href="{{ static('search.css', plugin='datasette_open_data_search') }}">
     <script defer src="{{ static('pxstat.js', plugin='datasette_open_data_search') }}"></script>
+    <script defer src="{{ static('ons.js', plugin='datasette_open_data_search') }}"></script>
     <script defer src="{{ static('search.js', plugin='datasette_open_data_search') }}"></script>
 {% endblock %}
 
@@ -38,6 +39,9 @@
             {% for portal in pxstat_portals %}
                 <button type="button" data-domain="{{ portal.host }}" data-pxstat data-kind="PxStat" data-portal='{{ portal|tojson }}' aria-pressed="false">{{ portal.name }}</button>
             {% endfor %}
+            {% if ons_portal %}
+                <button type="button" data-domain="{{ ons_portal.host }}" data-ons data-kind="ONS" data-portal='{{ ons_portal|tojson }}' aria-pressed="false">{{ ons_portal.name }}</button>
+            {% endif %}
         </div>
         <div class="ods-recent" role="group" aria-label="Recent portals" hidden></div>
         <div class="ods-fields">
@@ -61,9 +65,17 @@
             </button>
         </div>
         <div class="ods-pxstat" hidden>
+            <label class="ods-ons-type" hidden>Show
+                <span class="select-wrapper">
+                    <select id="ods-ons-type">
+                        <option value="tables">Tables</option>
+                        <option value="series">Time series</option>
+                    </select>
+                </span>
+            </label>
             <p class="ods-note ods-pxstat-note"></p>
         </div>
-        <p class="ods-note">Choose a city or statistics office, or paste a Socrata portal URL or PxStat API address. Your browser searches the public catalogs directly.</p>
+        <p class="ods-note">Choose a city or statistics office, or paste a Socrata portal URL, PxStat API address or ons.gov.uk. Your browser searches the public catalogs directly.</p>
         <p class="ods-note" hidden>Choose a portal name in the results to search just that portal.</p>
     </form>
     <noscript>Enable JavaScript to search the Socrata catalog.</noscript>

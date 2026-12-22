@@ -275,6 +275,8 @@
 .ods-pxstat .select-wrapper { display: block; margin-top: .3rem; --filter-control-height: 2.75rem; }
 .ods-pxstat select { width: 100%; }
 .ods-pxstat label[hidden] { display: none; }
+.ods-pxstat label.ods-ons-type { max-width: 16rem; font-size: .875rem; font-weight: 600; }
+.ods a.ods-import[aria-disabled="true"] { opacity: .6; cursor: default; }
 .ods-pxstat-note { grid-column: 1 / -1; font-weight: 400; }
 .ods-code {
   font: 600 .8125rem ui-monospace, monospace;
