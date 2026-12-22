@@ -6,7 +6,7 @@ from datasette import Forbidden, Response, hookimpl
 from datasette_import_from_url.errors import ImportProblem
 from datasette_import_from_url.permissions import authorized
 
-from . import pxstat
+from . import ons, pxstat
 
 PATH = "/-/open-data"
 PORTALS = {
@@ -69,7 +69,7 @@ def table_actions(datasette, actor, database, table):
 
 @hookimpl
 def register_routes():
-    return [(f"^{PATH}$", search)] + pxstat.routes()
+    return [(f"^{PATH}$", search)] + pxstat.routes() + ons.routes()
 
 
 @hookimpl
@@ -83,9 +83,10 @@ def startup(datasette):
 @hookimpl
 def register_agent_tools(datasette):
     # This hook is defined by the optional datasette-agent plugin.
+    from .ons.agent_tools import get_agent_tools as ons_tools
     from .pxstat.agent_tools import get_agent_tools
 
-    return get_agent_tools()
+    return get_agent_tools() + (ons_tools() if ons.enabled(datasette) else [])
 
 
 async def search(datasette, request):
@@ -122,6 +123,8 @@ async def search(datasette, request):
             "pxstat_custom": await pxstat.can_add_portals(datasette, request.actor),
             "pxstat_api": datasette.urls.path(pxstat.PATH),
             "pxstat_frequencies": pxstat.FREQUENCIES,
+            "ons_portal": ons.PORTAL if ons.enabled(datasette) else None,
+            "ons_api": datasette.urls.path(ons.PATH),
         },
         request=request,
         view_name="open-data-search",

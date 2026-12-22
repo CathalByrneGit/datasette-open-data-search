@@ -188,3 +188,19 @@ async def test_pasted_url_that_is_neither(page):
         "No Socrata or PxStat portal found for nothing.example"
     )
     await expect(page.locator(".ods-recent")).to_be_hidden()
+
+
+@pytest.mark.asyncio
+async def test_ons_hides_the_question(page):
+    await page.goto(SEARCH)
+    await page.get_by_role("button", name="Ireland (CSO)").click()
+    await expect(page.locator(CONSENT)).to_be_visible()
+    # ONS needs no question. Datasette can't reach it here.
+    await page.get_by_role("button", name="United Kingdom (ONS)").click()
+    await expect(page.locator("#ods-status")).to_contain_text("Could not reach ONS")
+    await expect(page.locator(CONSENT)).to_be_hidden()
+    await expect(page.locator(".ods-ons-type")).to_be_visible()
+    await page.get_by_role("button", name="Ireland (CSO)").click()
+    await expect(page.locator(CONSENT)).to_be_visible()
+    await expect(page.locator(".ods-ons-type")).to_be_hidden()
+    await expect(page.locator("#ods-pxstat-subject")).to_be_hidden()

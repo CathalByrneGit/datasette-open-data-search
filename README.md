@@ -5,7 +5,7 @@
 [![Tests](https://github.com/datasette/datasette-open-data-search/actions/workflows/test.yml/badge.svg)](https://github.com/datasette/datasette-open-data-search/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/datasette/datasette-open-data-search/blob/main/LICENSE)
 
-Search public Socrata catalogs and [PxStat](https://github.com/CSOIreland/PxStat) statistics portals, and open a prefilled [Import from URL](https://github.com/datasette/datasette-import-from-url) dialog in Datasette.
+Search public Socrata catalogs, [PxStat](https://github.com/CSOIreland/PxStat) statistics portals and the UK's Office for National Statistics, and open a prefilled [Import from URL](https://github.com/datasette/datasette-import-from-url) dialog in Datasette.
 
 ## Installation
 
@@ -91,6 +91,20 @@ plugins:
 ### Datasette Agent
 
 With [datasette-agent](https://github.com/datasette/datasette-agent) installed, an agent gets four tools for PxStat portals: `pxstat_docs`, `search_pxstat`, `pxstat_table_details` and `show_pxstat_import_form`. The last opens the prefilled import dialog for you to review: the agent itself imports nothing. Without a downloaded catalog, `search_pxstat` uses PxStat's own search and tells the agent to ask you before passing `download_catalog: true`.
+
+## The UK's Office for National Statistics
+
+**United Kingdom (ONS)** searches the [Office for National Statistics](https://www.ons.gov.uk/), whose data is under the Open Government Licence v3.0. Pasting `ons.gov.uk` chooses it too. ONS has its own APIs, so hovering over its button shows **ONS**. **Show** switches between two kinds of data:
+
+- **Tables**: about 340 tables from [ONS's dataset API](https://developer.ons.gov.uk/), about 290 of them from Census 2021, each with a tidy CSV download. ONS's search doesn't cover them, so Datasette keeps the list in memory, refreshes it daily and searches it. **Topic** filters by ONS theme, with Census 2021 as its own topic, and **Frequency** by how often a table is released. Leave the search box empty to browse, newest first. As results come into view Datasette reads each table's latest version for its file size, the exact number of rows and the address of the CSV file itself, which ONS's download links redirect to.
+- **Time series**: single series such as `CHBF`, RPI: Housing, found with ONS's own search. It needs keywords and returns at most 100. Each series imports from its JSON as one row per month, or per quarter or year if it has no months, with the date, a numeric value and the year, month and quarter.
+
+Searches are linkable: `/-/open-data?database=data&portal=www.ons.gov.uk&subject=Census+2021` or `&type=series&q=rpi+housing`.
+
+Set `ons: false` under the plugin's configuration to remove ONS, or `ons: {max_age_hours: 6}` to refresh the table list more often. With datasette-agent, an agent also gets `search_ons`, `ons_details` and `show_ons_import_form`.
+
+> [!IMPORTANT]
+> ONS refuses downloads that carry no `User-Agent` header, and Import from URL 0.1a1 sends none, so ONS imports fail with HTTP 403. Search works; importing needs a version of Import from URL that sends a User-Agent. Datasette's own requests to ONS, for searching and details, send one.
 
 ## Development
 

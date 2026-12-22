@@ -276,6 +276,7 @@
 .ods-pxstat select { width: 100%; }
 .ods-pxstat label.ods-pxstat-names { display: inline-flex; align-items: center; gap: .375rem; padding-bottom: .75rem; }
 .ods-pxstat label[hidden] { display: none; }
+.ods-ons-active .ods-pxstat { grid-template-columns: 10rem minmax(0, 2fr) 10rem; }
 .ods-pxstat-note { grid-column: 1 / -1; font-weight: 400; }
 .ods-code {
   font: 600 .8125rem ui-monospace, monospace;
@@ -286,6 +287,8 @@
 }
 @media (max-width: 43rem) {
   .ods-pxstat { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .ods-ons-active .ods-pxstat { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .ods-ons-active .ods-pxstat .ods-ons-type { grid-column: 1 / -1; }
   .ods-pxstat label.ods-pxstat-names { grid-column: 1 / -1; padding-bottom: 0; }
 }
 .ods-pxstat-consent {
