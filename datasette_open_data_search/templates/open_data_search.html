@@ -5,11 +5,12 @@
 {% block extra_head %}
     <link rel="stylesheet" href="{{ static('search.css', plugin='datasette_open_data_search') }}">
     <script defer src="{{ static('pxstat.js', plugin='datasette_open_data_search') }}"></script>
+    <script defer src="{{ static('ons.js', plugin='datasette_open_data_search') }}"></script>
     <script defer src="{{ static('search.js', plugin='datasette_open_data_search') }}"></script>
 {% endblock %}
 
 {% block content %}
-<main class="ods" data-destination="{{ destinations[database] }}" data-database="{{ database }}" data-pxstat-api="{{ pxstat_api }}"{% if table is not none %} data-existing{% endif %}>
+<main class="ods" data-destination="{{ destinations[database] }}" data-database="{{ database }}" data-pxstat-api="{{ pxstat_api }}" data-ons-api="{{ ons_api }}"{% if table is not none %} data-existing{% endif %}>
     <div class="ods-heading">
         <h1>Search open data</h1>
         <div class="ods-destination">
@@ -38,6 +39,9 @@
             {% for portal in pxstat_portals %}
                 <button type="button" data-domain="{{ portal.host }}" data-pxstat data-kind="PxStat" aria-pressed="false">{{ portal.name }}</button>
             {% endfor %}
+            {% if ons_portal %}
+                <button type="button" data-domain="{{ ons_portal.host }}" data-ons data-kind="ONS" data-portal='{{ ons_portal|tojson }}' aria-pressed="false">{{ ons_portal.name }}</button>
+            {% endif %}
         </div>
         <div class="ods-recent" role="group" aria-label="Recent portals" hidden></div>
         <div class="ods-fields">
@@ -61,6 +65,14 @@
             </button>
         </div>
         <div class="ods-pxstat" hidden>
+            <label class="ods-ons-type" hidden>Show
+                <span class="select-wrapper">
+                    <select id="ods-ons-type">
+                        <option value="tables">Tables</option>
+                        <option value="series">Time series</option>
+                    </select>
+                </span>
+            </label>
             <label>Topic
                 <span class="select-wrapper">
                     <select id="ods-pxstat-subject">
@@ -81,7 +93,7 @@
             <label class="ods-pxstat-names"><input type="checkbox" id="ods-pxstat-names" checked> Friendly column names</label>
             <p class="ods-note ods-pxstat-note"></p>
         </div>
-        <p class="ods-note">Choose a city or statistics office, or paste a Socrata or PxStat portal URL. Your browser searches Socrata's public catalog directly. Datasette searches its copy of each PxStat catalog.</p>
+        <p class="ods-note">Choose a city or statistics office, or paste a Socrata or PxStat portal URL or ons.gov.uk. Your browser searches Socrata's public catalog directly. Datasette searches its copy of each PxStat catalog and ONS's table list.</p>
         <p class="ods-note" hidden>Choose a portal name in the results to search just that portal.</p>
     </form>
     <noscript>Enable JavaScript to search the Socrata catalog.</noscript>

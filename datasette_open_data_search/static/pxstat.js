@@ -104,6 +104,13 @@ window.OdsPxStat = (ctx) => {
     }
   }
 
+  // Another module used the panel's filters, so reload topics next time.
+  function forget() {
+    clearTimeout(subjectRetry);
+    current = null;
+    subjectsFor = null;
+  }
+
   async function loadSubjects(domain) {
     clearTimeout(subjectRetry);
     if (subjectsFor === domain) return;
@@ -228,7 +235,7 @@ window.OdsPxStat = (ctx) => {
     if (page > 1) params.set("page", page);
     if (!restore) {
       const url = new URL(location.href);
-      for (const name of ["region", "portal", "q", "subject", "frequency", "order", "page"]) url.searchParams.delete(name);
+      for (const name of ["region", "portal", "q", "subject", "frequency", "type", "order", "page"]) url.searchParams.delete(name);
       for (const [name, value] of params) url.searchParams.set(name, value);
       if (url.href !== location.href) history.pushState(null, "", url);
     }
@@ -285,5 +292,5 @@ window.OdsPxStat = (ctx) => {
     }
   };
 
-  return { handles, detect, search, show, restore };
+  return { handles, detect, search, show, restore, forget };
 };
